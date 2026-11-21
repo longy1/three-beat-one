@@ -25,6 +25,10 @@
     `_refresh_top_bar/_refresh_stats` 的全部 `if _mobile_ui` 分支判断删除，控制器只喂数据；
     面板入口经 `settings_requested/menu_requested/refresh_requested` 信号接控制器；`_toggle_more_panel`、
     `_mobile_bar/_more_panel` 字段与 `_set_trump_display/_trump_slot_center/_trump_slot_size` 分派助手移除
+  - **分支切换呈现值重喂**（视觉验收发现）：对局中途经设置切分支后信息面为全新节点，
+    旧码只重渲手牌未走 `_refresh` → 手机顶栏局况空白、主牌槽退回问号占位——
+    `_apply_layout_mode` 分支实际切换后统一 `_refresh()`（唯一刷新入口，全部呈现值
+    重喂数据）；`test_mobile_mode_switch_midgame` 补顶栏局况重喂断言
   - **遮罩残留 bug 根治**（用户报告）：旧版 `_apply_layout_mode` 对「更多」面板裸 `queue_free`，
     其全屏 `MOUSE_FILTER_STOP` 遮罩 `MorePanelDim`（由面板 `close()` 负责清理）残留桌面——
     手机版经设置关闭后阴影盖住全部 UI、任何点击无效。根治 = 面板生命周期归

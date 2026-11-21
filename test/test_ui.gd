@@ -1054,12 +1054,15 @@ func test_mobile_mode_switch_midgame(test) -> void:
 		if c is CardWidget and not c.is_queued_for_deletion():
 			widgets_desktop += 1
 	test.eq(widgets_desktop, 19, "切桌面：手牌重渲 19 张")
-	# 桌面 → 手机：顶栏重建、手牌参数再切
+	# 桌面 → 手机：顶栏重建、手牌参数再切、呈现值重喂（信息面为全新节点）
 	AppSettings.mobile_ui = true
 	table._apply_layout_mode()
 	test.check(table._info.mobile_bar() != null, "切回手机：顶栏重建")
 	test.check(not table.sidebar.visible, "切回手机：信息栏隐藏")
 	test.eq(table.hand_area.hand_card_size, Vector2(96, 134), "切回手机：手牌卡再切")
+	var bar_re: MobileTopBar = table._info.mobile_bar()
+	test.check("叫分中" in (bar_re._info as Label).text,
+		"切回手机：顶栏局况重喂（信息面重建后 _refresh，防空白/问号占位）")
 	var widgets_mobile := 0
 	for c in table.hand_area.get_children():
 		if c is CardWidget and not c.is_queued_for_deletion():

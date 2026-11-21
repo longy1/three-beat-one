@@ -59,7 +59,6 @@ var _ai_delay_scale := 1.0  ## AI 延迟缩放（UI 测试调小以加速；_run
 var _mobile_ui := false                     ## 手机版 UI 分支生效中（设备特性或设置强制）
 var _info: InfoSurface = null               ## 信息面策略（桌面/手机分支装配，_refresh 只喂它）
 var _desktop_profile: TableLayoutProfile    ## 桌面布局档案（_ready 捕获，tscn 即事实源）
-var _profile: TableLayoutProfile           ## 当前生效布局档案（分支切换替换）
 var trick_anchors := TRICK_ANCHORS       ## 出牌显示锚点（档案下发；桌面缺省=本常量）
 
 @onready var game_info: Label = $TopBar/GameInfoLabel
@@ -183,8 +182,7 @@ func _apply_layout_mode() -> void:
 	_mobile_ui = mobile
 	if _info != null:
 		_info.teardown()  # 手机面销毁「更多」面板走 close()：遮罩随面板一并清理
-	_profile = TableLayoutProfile.mobile() if mobile else _desktop_profile
-	_apply_profile(_profile)
+	_apply_profile(TableLayoutProfile.mobile() if mobile else _desktop_profile)
 	if mobile:
 		_info = InfoSurface.MobileInfoSurface.new()
 	else:
@@ -195,9 +193,9 @@ func _apply_layout_mode() -> void:
 	_info.refresh_requested.connect(_refresh)
 	# 信息面重建可能销毁主牌展示位（手机顶栏）：守卫基线置空，_refresh 自愈重渲
 	_last_trump_shown = null
-	# 分支切换重排手牌（开局引擎 hands 未发时不渲染，避免越界；开局后有牌随切随渲）
-	if not _deal_active and not engine.hands.is_empty():
-		_render_hand()
+	# 信息面为全新节点（旧面已 teardown）：全部呈现值统一重喂——局况/主牌槽/统计/
+	# 捉分/座位/气泡，否则对局中途切分支后顶栏停在空白/问号占位态
+	_refresh()
 
 
 ## 布局档案应用（唯一落点）：控制器只摆布直属节点（容器偏移/锚点），组件参数经
