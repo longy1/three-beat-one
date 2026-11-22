@@ -10,6 +10,13 @@ var button_min := Vector2(120, 44)
 var button_font := 18
 
 
+func _ready() -> void:
+	# 容器自身不吃输入（按钮子件各自接收点击，与 InfoSidebar mouse_filter=IGNORE 的
+	# 既有模式一致）：空条带的整行矩形在手机布局与结算面板按钮行重叠，STOP 会
+	# 把「下一局/返回主菜单」的点击全部拦截——透明容器只作布局槽位
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
 ## 应用布局档案（分支切换）：按钮触屏目标尺寸/字号 + 本条于 BottomArea 内的底缘
 func apply_layout(p: TableLayoutProfile) -> void:
 	button_min = p.button_min

@@ -1200,11 +1200,12 @@ func test_mobile_mode_off_via_settings_clears_dim(test) -> void:
 	test.check(table._info.more_panel() == null, "「更多」面板已销毁")
 	test.check(table._info.mobile_bar() == null, "手机顶栏已销毁")
 	test.check(table.sidebar.visible, "桌面信息栏恢复（后续操作可用）")
-	# 设置弹层自身照常可关（完成按钮）
+	# 设置弹层自身照常可关（完成按钮在中央容器内，非 VBox 直接子件）
 	var done: Button = null
-	for c in dialog.get_children()[0].get_children():
-		if c is Button and c.text == "完成":
-			done = c
+	for b in dialog.find_children("*", "Button", true, false):
+		if b.text == "完成":
+			done = b
+	test.check(done != null, "找到「完成」按钮（防脚本中止假绿）")
 	done.pressed.emit()
 	await tree.process_frame
 	test.check(tree.root.get_node_or_null("SettingsDialog") == null, "设置弹层完成关闭")
@@ -1289,5 +1290,46 @@ func test_mobile_play_interaction_flow(test) -> void:
 		if c is CardWidget and not c.is_queued_for_deletion():
 			widgets += 1
 	test.eq(widgets, 18, "手机口径手牌重渲 18 张")
+	AppSettings.mobile_ui = false
+	await _release_table(table)
+
+
+## 回归（用户报告）：移动端结算面板「下一局」点不动——空 ActionBar 条带（y 444..496、
+## 整行 STOP 容器）与按钮行几乎完全重叠且后绘命中优先，吞掉全部点击。修复 = 容器
+## 自身 mouse_filter IGNORE（按钮子件各自接收点击）。本用例以真实 viewport 命中驱动
+## 按钮中心验证可点性，并以几何断言记录重叠事实（布局回退使拦截复现时即红）
+func test_mobile_result_panel_next_button_tappable(test) -> void:
+	var tree: SceneTree = Engine.get_main_loop()
+	var table = await _spawn_table()
+	AppSettings.mobile_ui = true
+	table._apply_layout_mode()
+	await tree.process_frame
+	table._show_result({
+		"banker_won": false, "level": 2, "banker_seat": 1, "contract": 145,
+		"captured_points": 85, "koudi_points": 10, "buried_points": 5,
+		"captured_total": 95, "total_score": "245",
+		"payments": [3, -1, -1, -1], "cumulative": [3, -1, -1, -1],
+	})
+	await tree.process_frame
+	var nb: Button = table.result_next_button
+	test.check(nb.visible, "结算面板「下一局」按钮可见")
+	# 几何事实：手机布局下按钮行落在操作按钮条带内（拦截曾经成立的根源）
+	test.check(table.action_bar.get_global_rect().intersects(nb.get_global_rect()),
+		"移动端按钮行与操作按钮条带重叠（回归背景事实）")
+	test.eq(int(table.action_bar.mouse_filter), int(Control.MOUSE_FILTER_IGNORE),
+		"空操作按钮条自身不吃输入（可点前提）")
+	# 真实命中：按下落到按钮中心 → button_down 触发（只按不放：不触发 pressed，
+	# 避免真的开新局带来的 teardown 竞态噪声）
+	var hits := {"n": 0}
+	nb.button_down.connect(func(): hits.n += 1)
+	var center: Vector2 = nb.get_global_rect().get_center()
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.pressed = true
+	press.position = center
+	press.global_position = center
+	table.get_viewport().push_input(press, true)
+	await tree.process_frame
+	test.eq(int(hits.n), 1, "按钮中心真实命中触发按下（无容器拦截）")
 	AppSettings.mobile_ui = false
 	await _release_table(table)
