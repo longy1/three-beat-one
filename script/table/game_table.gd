@@ -194,8 +194,11 @@ func _apply_layout_mode() -> void:
 	# 信息面重建可能销毁主牌展示位（手机顶栏）：守卫基线置空，_refresh 自愈重渲
 	_last_trump_shown = null
 	# 信息面为全新节点（旧面已 teardown）：全部呈现值统一重喂——局况/主牌槽/统计/
-	# 捉分/座位/气泡，否则对局中途切分支后顶栏停在空白/问号占位态
-	_refresh()
+	# 捉分/座位/气泡，否则对局中途切分支后顶栏停在空白/问号占位态。
+	# 开局未发牌（_ready 首次应用）时引擎 hands 为空，呈现值由 start_session 的
+	# 信号链驱动首帧刷新，此处跳过（hand_count 等查询的调用契约 = 已开局）
+	if not engine.hands.is_empty():
+		_refresh()
 
 
 ## 布局档案应用（唯一落点）：控制器只摆布直属节点（容器偏移/锚点），组件参数经
