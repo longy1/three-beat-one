@@ -31,12 +31,12 @@ func test_choose_bid_levels(test) -> void:
 		C(Card.Suit.SPADE, Card.RANK_7, 0), C(Card.Suit.SPADE, Card.RANK_8, 0)]
 	# 策略口径：EV 定愿叫上限档、扫荡概率按档上探；
 	# 叫分一律 最高+5 平滑递进，不跳档
-	# 重训后 135 顶档翻负（−0.51 落噪声区）→ 40% 概率参与或放弃（两可断言）
+	# 135 顶档 −0.12 落噪声区 → 40% 概率参与或放弃（两可断言）
 	AiPolicy.rng.seed = 2026
 	var open_bid: int = AiPolicy.choose_bid(strong, 130)
 	test.check(open_bid == GameEngine.BID_PASS or open_bid == 135,
 		"强牌开叫：噪声区两可（实际 %s）" % str(open_bid))
-	# 有人已叫 135 且我极强 → 150 顶档 EV −0.61 出噪声区 → 放弃（无扫荡特批）
+	# 有人已叫 135 且我极强 → 150 顶档 EV −0.69 出噪声区 → 放弃（无扫荡特批）
 	AiPolicy.rng.seed = 7
 	var near_cap: int = AiPolicy.choose_bid(strong, 135)
 	test.check(near_cap == GameEngine.BID_PASS or near_cap == 140,
@@ -99,7 +99,7 @@ func _sweep_long_suit() -> Array:
 		C(Card.Suit.HEART, Card.RANK_10, 0), C(Card.Suit.HEART, Card.RANK_9, 0)] + _filler9()
 
 
-## ♥ KQJ10 四连对 + ♠A 单张补满 19 张：主牌 9 张、P≈0.74、EV −1.78 弱负（特批通道 fixture）
+## ♥ KQJ10 四连对 + ♠A 单张补满 19 张：主牌 9 张、P≈0.74、EV −1.38 弱负（特批通道 fixture）
 func _sweep_mid_long() -> Array:
 	return [
 		C(Card.Suit.HEART, Card.RANK_K, 0), C(Card.Suit.HEART, Card.RANK_K, 1),
@@ -141,13 +141,13 @@ func test_sweep_bid_cap_follows_prob(test) -> void:
 	test.eq(AiPolicy.choose_bid(strong19, 130), 135, "扫荡手同样 +5 平滑递进（不跳档）")
 	test.eq(AiPolicy.choose_bid(strong19, 165), 170, "扫荡上探：165 档跟叫 170")
 	test.eq(AiPolicy.choose_bid(strong19, 195), 200, "极端扫荡（P≈0.96）探顶 200")
-	# 重训后 180 顶档回到特批下限内（−1.47 > −2.0）→ 概率 0.65 特批参与 → 跟 180
+	# 180 顶档 −0.85 在特批下限内（> −2.0）→ 概率 0.65 特批参与 → 跟 180
 	test.eq(AiPolicy.choose_bid(strong19, 175, 0, ev200), 180,
-		"对手已叫 200 → 概率 0.65、EV −1.47 在特批下限内 → 跟 180")
+		"对手已叫 200 → 概率 0.65、EV −0.85 在特批下限内 → 跟 180")
 	test.eq(AiPolicy.choose_bid(strong19, 195, 0, ev200), GameEngine.BID_PASS, "对手已叫 200 → 195 档及时收手")
 	test.eq(AiPolicy.choose_bid(loaded, 195, 0, ev200), 200, "满灌长主手（主牌 14 张）对加叫 200 免疫仍探顶")
 	test.eq(AiPolicy.choose_bid(thin, 165), GameEngine.BID_PASS, "强而主薄（P≈0.38）不上探 → 165 仍放弃")
-	test.eq(AiPolicy.choose_bid(mid_long, 130), 135, "长主无王牌（EV −1.2 弱负）扫荡特批参与")
+	test.eq(AiPolicy.choose_bid(mid_long, 130), 135, "长主无王牌（EV −1.38 弱负）扫荡特批参与")
 	test.eq(AiPolicy.choose_bid(long_suit, 195), 200, "长套无王但结构极强（P=1.0）极端探顶")
 
 
