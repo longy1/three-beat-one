@@ -8,6 +8,22 @@
 
 ## 2026-11-22
 
+- **蒙特卡洛出牌权重台架与首轮权重纠正（M3 首块）**
+  （`core/ai_play.gd`、`test/calibrate_play.gd` 新建、`test/test_ai_policy.gd`；
+  用户需求「整体跑一下蒙特卡洛纠正权重」；数据与处置详归工程计划
+  「蒙特卡洛出牌权重台架与首轮纠正」节）：
+  - 台架：同种子配对对照（AiPlay 出牌零随机、AiPolicy.rng 按局固定 → 同发牌
+    同叫分，变体间纯出牌策略差异），每变体 2000 局，输出庄家胜率 ±SE/级数/
+    捉分/抠底率/庄家收益 + 逐种子配对分歧
+  - AiPlay 新增静态策略开关组（默认值即生产策略）：`capture_suit_on` /
+    `capture_defenders_only` / `capture_top_only` / `capture_gate_void` /
+    `cover_ace_on` / `capture_min_top`；`build_discard` 增 `for_defender`、
+    `banker_void` 传参（choose_play 两处垫牌调用传入）
+  - 纠正结论：捕获门（含仅闲家/仅护顶张/庄缺门门禁等全部精化变体）净利于庄家
+    （闲家方 −2 分百分点量级、z≈3.9σ）→ **`capture_suit_on` 默认 false**，
+    机制与档位保留待 M3 精化；顶张压制弱利闲家（噪声边缘）→ `cover_ace_on`
+    默认 true 维持
+  - 捕获门用例改为显式开启+结束恢复（默认关后直测需开开关）
 - **闲家队友赢轮顶张压制（A 要压不留）**
   （`core/ai_play.gd`、`test/test_ai_policy.gd`；用户反馈「队友打副牌时有 A 要压，
   不应该留」）：

@@ -321,8 +321,11 @@ func test_defender_discard_clears_weak_suits_first(test) -> void:
 
 ## 捕获门（用户口径「主花色」）：每家闲家认本家最强副花色（顶 ≥K）为捕获门，
 ## 垫牌留牌优先级高于其它所有副花色——门内顶张压轴、门内分牌随顶张保留，
-## 别门牌（含分牌）先清尽；门内无分非顶张照旧先垫；顶 <K 不设捕获门（旧行为）
+## 别门牌（含分牌）先清尽；门内无分非顶张照旧先垫；顶 <K 不设捕获门（旧行为）。
+## 默认关闭（蒙特卡洛 A/B 测得净利于庄家，见 test/calibrate_play.gd）——本用例
+## 显式开启验证机制，结束恢复默认
 func test_defender_capture_suit_retention(test) -> void:
+	AiPlay.capture_suit_on = true
 	var trump := TrumpInfo.new(Card.Suit.SPADE, Card.RANK_9)
 	# 捕获门 = ♦（顶 A > ♥ 顶 K 之类别门）：♦A 压轴、♦10 随顶张保留；
 	# 旧行为里 ♦A 是 0 分牌，会在别门分牌 ♣5 之前被垫掉（赢张早丢的病灶）
@@ -358,6 +361,7 @@ func test_defender_capture_suit_retention(test) -> void:
 		C(Card.Suit.CLUB, Card.RANK_5, 0)]
 	test.eq(AiPlay.build_discard(hand5, trump, 1, true), [hand5[1]],
 		"feed：♦10 照喂（捕获门档位跳过）")
+	AiPlay.capture_suit_on = false  # 恢复默认（MC 数据口径）
 
 
 ## 队友赢轮的顶张压制：队友打副牌且庄家尚未出手时，我握门内绝对顶张 A 且能
