@@ -1357,6 +1357,9 @@ func test_mobile_result_panel_next_button_tappable(test) -> void:
 ## 测试牌局的注入能力（浏览器验收开此开关免人工出牌）；联机不受影响
 func test_autopilot_plays_full_game(test) -> void:
 	var tree: SceneTree = Engine.get_main_loop()
+	# 代打链消耗 AiPolicy 共享随机流：保存/恢复 RNG 状态，不漂移后续用例
+	# （如 30 局自动对局的统计断言依赖随机序列）
+	var rng_state: int = AiPolicy.rng.state
 	AppSettings.autopilot = true
 	var table = await _spawn_table()
 	var eng: GameEngine = table.engine
@@ -1373,12 +1376,14 @@ func test_autopilot_plays_full_game(test) -> void:
 		+ int(eng.cumulative[2]) + int(eng.cumulative[3])
 	test.eq(sum, 0, "四家累计收益守恒")
 	AppSettings.autopilot = false
+	AiPolicy.rng.state = rng_state
 	await _release_table(table)
 
 
 ## AI 代打关闭后人类回合恢复人工操作面板（开关即时生效，不残留代打）
 func test_autopilot_off_restores_human_panel(test) -> void:
 	var tree: SceneTree = Engine.get_main_loop()
+	var rng_state: int = AiPolicy.rng.state  # 代打链消耗共享随机流，结束后恢复
 	AppSettings.autopilot = true
 	var table = await _spawn_table()
 	# 等一局结束（代打）→ 关闭开关 → 开下一局 → 新局人类回合应摆操作面板而非代打
@@ -1406,4 +1411,5 @@ func test_autopilot_off_restores_human_panel(test) -> void:
 		test.check(true, "新局庄家为 AI（人类回合稍后到来，开关已关闭即代打停用）")
 		# 庄家 AI 的代打不应出现在人类座（AI 三家路径不变）
 	test.check(not AppSettings.autopilot, "开关已还原")
+	AiPolicy.rng.state = rng_state
 	await _release_table(table)
