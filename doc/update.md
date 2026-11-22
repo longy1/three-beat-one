@@ -8,6 +8,21 @@
 
 ## 2026-11-22
 
+- **揭主落位改「飞牌落籍」**（`script/table/trump_reveal.gd`、`card_widget.gd`、
+  `info_surface.gd`、`game_table.gd`、`test/test_ui.gd`；用户报告「顶栏主牌飞入后显示
+  有点问题……就用缩放的那张牌就可以了」）：
+  - 旧落位 = 销毁飞牌 + 槽内按槽位尺寸重建新牌——浏览器帧节流下该路径时序脆弱
+    （用户截图：落位后顶栏残留约牌面原尺寸的大牌盖住槽位）；改为**落籍**：落位回调
+    `InfoSurface.set_trump_widget(TrumpReveal.take_widget())` 把已按目标槽位尺寸缩放
+    到位的飞牌**同一控件实例**移入主牌槽并归一化（`CardWidget.retarget` 按新档位重建
+    内部布局），视觉零跳变、飞牌要么完整飞完落籍要么被 clear 销毁、不存在残留态
+  - 两个实现坑（探针实证）：①控件已有父时须先 `remove_child` 再 `add_child`；
+    ②**`Control.size` 赋值对「曾设过 scale 的已出树控件」不可靠**（`retarget` 的
+    size=槽位尺寸被忽略、size 保持牌面原尺寸——与 scale 残留相关，树内赋值正常），
+    故顺序为**先入槽再树内归一**（同帧修正，渲染发生在帧末、无错帧）
+  - 守卫自愈路径（`set_trump` 重建）保留：飞行被打断时槽位重建占位/重渲仍走它
+  - 用例：两个揭主用例增断言「飞牌落籍 = 同一控件实例 + 档位归一 + 槽内单子件」；
+    浏览器代打局复现验证落位后顶栏小牌面正常
 - **AI 代打（测试辅助）**（新增能力，`script/app_settings.gd`、`script/menu/settings_dialog.gd`、
   `script/table/game_table.gd`、`test/test_ui.gd`；用户需求：真实测试牌局应注入现成 AI 代打
   而非大模型逐张判牌，太耗 token）：

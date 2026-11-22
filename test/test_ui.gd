@@ -591,6 +591,11 @@ func test_trump_reveal_flies_to_sidebar(test) -> void:
 	# 落位尺寸与槽位同源（飞牌渐缩终点 = 目标槽位尺寸；旧版恒缩回 72×100 与 52×76 槽一次跳变）
 	test.check(landed != null and landed.size == table.sidebar.trump_slot_size(),
 		"落位牌面尺寸 = 主牌槽实测尺寸（落位零跳变）")
+	# 落籍：飞牌即槽内牌（同一控件实例，销毁-重建路径已消除）
+	test.check(landed != null and landed == flying_widget, "飞牌落籍进信息栏槽（同一控件实例）")
+	if landed != null:
+		test.eq(landed.custom_minimum_size, CardWidget.SIZE_SMALL, "落籍后归一 SMALL 档")
+	test.eq(slot.get_child_count(), 1, "槽内仅落籍牌面（无占位/飞牌残留）")
 	test.check(not table._trump_reveal.active, "落位后动画结束")
 	await _release_table(table)
 
@@ -628,6 +633,12 @@ func test_mobile_trump_reveal_lands_bar_slot(test) -> void:
 	test.check(landed != null, "落位后顶栏主牌槽显示 ♠9（落位回调分支分派）")
 	if landed != null:
 		test.eq(landed.size, CardWidget.SIZE_BAR, "顶栏槽牌面为 BAR 档尺寸（落位零跳变）")
+	# 落籍：飞牌即槽内牌（同一控件实例，销毁-重建路径已消除——浏览器帧节流下
+	# 旧路径的销毁与重建时序差曾致大牌残留盖住顶栏）
+	test.check(landed != null and landed == flying, "飞牌落籍进顶栏槽（同一控件实例）")
+	if landed != null:
+		test.eq(landed.custom_minimum_size, CardWidget.SIZE_BAR, "落籍后归一 BAR 档")
+	test.eq(bar._slot.get_child_count(), 1, "槽内仅落籍牌面（无占位/飞牌残留）")
 	test.check(not table._trump_reveal.active, "落位后动画结束")
 	AppSettings.mobile_ui = false
 	await _release_table(table)

@@ -182,6 +182,14 @@ func set_selected(v: bool) -> void:
 	_refresh()
 
 
+## 改变控件档位（落籍/复用场景）：同步 min size 与实际尺寸，并按新档位重建
+## 内部布局（角标/中央字号随档位）；外观语义（牌面/朝向）不变
+func retarget(p_size: Vector2) -> void:
+	custom_minimum_size = p_size
+	size = p_size
+	_refresh()
+
+
 ## 像素小丑（王牌装饰）：8×11 色块网格——黄铃红帽（小王黑帽）、白脸、蓝身，
 ## Balatro 像素风参考的程序化重绘；整簇先铺一圈深色底再叠色块（像素风描边，
 ## 与米色牌面分离），无图片素材。

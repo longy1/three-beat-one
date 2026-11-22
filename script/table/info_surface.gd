@@ -69,6 +69,30 @@ func set_trump(_card: Card) -> void:
 	pass
 
 
+## 落籍揭主飞牌（重建路径的替代）：飞牌已按目标槽位尺寸缩放到位，直接移入
+## 主牌槽并归一化（同一控件实例，槽外销毁-槽内重建整体消除——飞牌要么完整
+## 飞完落籍、要么被 clear 销毁，不存在残留态）。归一化经 CardWidget.retarget
+## 按新档位重建内部布局（角标/中央字号随档位），视觉尺寸零跳变。
+static func adopt_trump_widget(widget: CardWidget, slot: Control, slot_size: Vector2) -> void:
+	for child in slot.get_children():
+		child.queue_free()
+	if widget.get_parent() != null:
+		widget.get_parent().remove_child(widget)  # add_child 要求先脱离旧父（table root）
+	slot.add_child(widget)  # 带落位姿态（残留 scale/position）先入槽
+	# 树内归一：对「曾设过 scale 的已出树控件」树外赋 size 不可靠（实测失效），
+	# 入槽后同帧修正——渲染发生在帧末，视觉从落位姿态直达槽内姿态、无错帧
+	widget.scale = Vector2.ONE
+	widget.pivot_offset = Vector2.ZERO
+	widget.position = Vector2.ZERO
+	widget.retarget(slot_size)
+	widget.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+## 主牌牌面由现成控件落籍（揭主落位回调；与 set_trump 二选一）
+func set_trump_widget(_widget: CardWidget) -> void:
+	pass
+
+
 ## 主牌槽全局中心（揭主飞牌落点；须在布局完成后测量）
 func trump_slot_center() -> Vector2:
 	return Vector2.ZERO
@@ -159,6 +183,11 @@ class DesktopInfoSurface extends InfoSurface:
 		_sidebar.set_trump(card)
 
 
+	func set_trump_widget(widget: CardWidget) -> void:
+		InfoSurface.adopt_trump_widget(widget,
+			_sidebar.get_node("VBox/TrumpRow/TrumpStack/TrumpSlot"), CardWidget.SIZE_SMALL)
+
+
 	func trump_slot_center() -> Vector2:
 		return _sidebar.trump_slot_center()
 
@@ -247,6 +276,10 @@ class MobileInfoSurface extends InfoSurface:
 
 	func set_trump(card: Card) -> void:
 		_bar.set_trump(card)
+
+
+	func set_trump_widget(widget: CardWidget) -> void:
+		InfoSurface.adopt_trump_widget(widget, _bar._slot, CardWidget.SIZE_BAR)
 
 
 	func trump_slot_center() -> Vector2:

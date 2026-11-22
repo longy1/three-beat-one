@@ -21,7 +21,8 @@ func begin() -> void:
 
 
 ## 清理飞行牌面并结束标记（同时杀掉飞行 tween：飞行被打断时落位回调不再
-## 触发，主牌展示位由控制器守卫自愈重渲——本方法复位 active 即恢复守卫放行）
+## 触发，主牌展示位由控制器守卫自愈重渲——本方法复位 active 即恢复守卫放行）。
+## 已被 take_widget 移交的牌面不在此列（_card_widget 已置空，由槽位持有）。
 func clear() -> void:
 	if _tween != null and _tween.is_valid():
 		_tween.kill()
@@ -30,6 +31,15 @@ func clear() -> void:
 		_card_widget.queue_free()
 		_card_widget = null
 	active = false
+
+
+## 移交飞牌控件（落位回调用）：飞牌已按目标槽位尺寸缩放到位，调用方将其
+## 直接落籍进主牌展示位（同一控件实例，销毁-重建路径整体消除）；本组件
+## 置空引用不再持有/销毁它，active 照旧复位。
+func take_widget() -> CardWidget:
+	var w := _card_widget
+	_card_widget = null
+	return w
 
 
 ## 播放飞牌动画：trump_card = 主 R 牌（trump.suit/rank）；

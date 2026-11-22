@@ -407,7 +407,9 @@ func _on_discard_required(seat: int) -> void:
 	var trump_card := Card.new(engine.trump.suit, engine.trump.rank)
 	_trump_reveal.play(self, trump_card, _info.trump_slot_center(), _info.trump_slot_size(), func():
 		_last_trump_shown = engine.trump
-		_info.set_trump(trump_card)
+		# 落籍：飞牌已按目标槽位尺寸缩放到位，同一控件直接移入主牌槽（销毁-重建
+		# 路径整体消除——浏览器帧节流下销毁与重建的时序差曾致大牌残留盖住顶栏）
+		_info.set_trump_widget(_trump_reveal.take_widget())
 		_trump_reveal.clear())
 	_refresh()
 	if not _is_ai_seat(seat):
