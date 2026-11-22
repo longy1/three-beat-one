@@ -638,6 +638,8 @@ func test_mobile_trump_reveal_lands_bar_slot(test) -> void:
 	test.check(landed != null and landed == flying, "飞牌落籍进顶栏槽（同一控件实例）")
 	if landed != null:
 		test.eq(landed.custom_minimum_size, CardWidget.SIZE_BAR, "落籍后归一 BAR 档")
+		test.check(landed._content.scale.is_equal_approx(Vector2(0.5, 0.5)),
+			"落籍牌内容层等比 0.5（小牌 = 恒 NORMAL 基准整卡缩放）")
 	test.eq(bar._slot.get_child_count(), 1, "槽内仅落籍牌面（无占位/飞牌残留）")
 	test.check(not table._trump_reveal.active, "落位后动画结束")
 	AppSettings.mobile_ui = false

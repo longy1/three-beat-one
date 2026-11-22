@@ -69,10 +69,10 @@ func set_trump(_card: Card) -> void:
 	pass
 
 
-## 落籍揭主飞牌（重建路径的替代）：飞牌已按目标槽位尺寸缩放到位，直接移入
+## 落籍揭主飞牌（重建路径的替代）：飞牌已按目标槽位尺寸等比缩放到位，直接移入
 ## 主牌槽并归一化（同一控件实例，槽外销毁-槽内重建整体消除——飞牌要么完整
 ## 飞完落籍、要么被 clear 销毁，不存在残留态）。归一化经 CardWidget.retarget
-## 按新档位重建内部布局（角标/中央字号随档位），视觉尺寸零跳变。
+## 改显示尺寸（渲染恒 NORMAL 基准、内容层等比缩放呈现，无档位重建），视觉尺寸零跳变。
 static func adopt_trump_widget(widget: CardWidget, slot: Control, slot_size: Vector2) -> void:
 	for child in slot.get_children():
 		child.queue_free()

@@ -3,32 +3,40 @@ extends RefCounted
 ## 组件自带统一尺寸/样式，实例只定位——改组件一处全部生效（规范见 [码3]）。
 
 
+## 收集卡牌内容层中的全部 Label（视觉子件挂 _content 下：小牌经内容层等比缩放呈现）
+func _card_labels(w: CardWidget) -> Array:
+	var out: Array = []
+	for c in w._content.get_children():
+		if c is Label:
+			out.append(c)
+	return out
+
+
 ## CardWidget：正面角标/花色、红黑着色、牌背、翻面
 func test_card_widget_face(test) -> void:
 	var spade_k := CardWidget.create(Card.new(Card.Suit.SPADE, Card.RANK_K), true)
 	var texts: Array[String] = []
-	for c in spade_k.get_children():
-		if c is Label:
-			texts.append(c.text)
+	for c in _card_labels(spade_k):
+		texts.append(c.text)
 	test.check("K" in texts and "♠" in texts, "角标点数/花色分行显示（各行居中同轴）")
 	test.check(texts.count("♠") >= 2, "花色至少两处（角标 + 中央；角标含左上/右下镜像两份）")
 	# 黑桃着黑色、红桃着红色（label modulate）
 	var black_ok := true
-	for c in spade_k.get_children():
-		if c is Label and c.modulate.r > 0.5:
+	for c in _card_labels(spade_k):
+		if c.modulate.r > 0.5:
 			black_ok = false
 	test.check(black_ok, "黑桃着黑色")
 	var heart := CardWidget.create(Card.new(Card.Suit.HEART, Card.RANK_9), true)
 	var heart_red := false
-	for c in heart.get_children():
-		if c is Label and c.modulate.r > 0.5:
+	for c in _card_labels(heart):
+		if c.modulate.r > 0.5:
 			heart_red = true
 	test.check(heart_red, "红桃着红色")
 	# 大王着红色（约定）
 	var big_joker := CardWidget.create(Card.new(Card.Suit.JOKER, Card.RANK_BIG_JOKER), true)
 	var joker_red := false
-	for c in big_joker.get_children():
-		if c is Label and c.modulate.r > 0.5:
+	for c in _card_labels(big_joker):
+		if c.modulate.r > 0.5:
 			joker_red = true
 	test.check(joker_red, "大王着红色")
 
@@ -38,7 +46,7 @@ func test_card_widget_back(test) -> void:
 	var w := CardWidget.create(Card.new(Card.Suit.SPADE, Card.RANK_A), false)
 	var has_pattern := false
 	var has_text := false
-	for c in w.get_children():
+	for c in w._content.get_children():
 		if c is CardWidget.CardBackPattern:
 			has_pattern = true
 		if c is Label and c.text != "":
@@ -48,6 +56,34 @@ func test_card_widget_back(test) -> void:
 	var hidden := CardWidget.create(null, false)  # card=null 也走背面
 	var hidden_ok := hidden.get_child_count() > 0
 	test.check(hidden_ok, "null 牌安全渲染背面")
+
+
+## CardWidget 小牌 = 整卡等比缩放（用户定夺：图像式缩小，不按档位重建小字体）——
+## 内部恒按 SIZE_NORMAL 基准布局（字号单一常量），内容层整体等比缩放呈现
+func test_card_widget_small_uniform_scale(test) -> void:
+	# BAR 档（36×50）：纵横比与 NORMAL 完全一致 → 恰好 0.5 等比、零留边
+	var bar := CardWidget.create_sized(Card.new(Card.Suit.HEART, Card.RANK_9), true, CardWidget.SIZE_BAR)
+	test.eq(bar._content.scale, Vector2(0.5, 0.5), "BAR 小牌内容层等比缩放 0.5")
+	test.eq(bar._content.position, Vector2.ZERO, "BAR 等比恰合槽位（无留边）")
+	# SMALL 档（52×76）：两轴同值等比（min 拟合），垂直居中留边
+	var small := CardWidget.create_sized(Card.new(Card.Suit.HEART, Card.RANK_9), true, CardWidget.SIZE_SMALL)
+	var s: float = CardWidget.SIZE_SMALL.x / CardWidget.SIZE_NORMAL.x
+	test.check(small._content.scale.is_equal_approx(Vector2(s, s)), "SMALL 内容层两轴同值等比（min 拟合）")
+	test.check(small._content.position.y > 0.0, "SMALL 等比后垂直居中留边")
+	# 内部恒 NORMAL 基准字号（无小字体重建——角标 15 / 中央 26）
+	var corner_font := 0
+	var center_font := 0
+	for c in _card_labels(bar):
+		if c.text == "9":
+			corner_font = c.get_theme_font_size("font_size")
+		if c.text == "♥" and c.get_theme_font_size("font_size") == CardWidget.CENTER_FONT:
+			center_font = c.get_theme_font_size("font_size")
+	test.eq(corner_font, CardWidget.CORNER_FONT, "小牌角标字号 = NORMAL 基准（无档位小字体）")
+	test.eq(center_font, CardWidget.CENTER_FONT, "小牌中央字号 = NORMAL 基准")
+	# 手牌档（96×134 > NORMAL）：原生铺满不缩放（字体清晰优先，不放大插值）
+	var hand := CardWidget.create_sized(Card.new(Card.Suit.HEART, Card.RANK_9), true, Vector2(96, 134))
+	test.eq(hand._content.scale, Vector2.ONE, "大于基准走原生布局（不放大插值）")
+	test.eq(hand._content.size, Vector2(96, 134), "原生布局内容层铺满显示尺寸")
 
 
 ## HandArea：条带命中——每张牌只有露出的条带可点（各框末张整张）

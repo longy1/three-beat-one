@@ -8,6 +8,25 @@
 
 ## 2026-11-22
 
+- **小牌渲染改「整卡等比缩放」**（`script/table/card_widget.gd`、`trump_reveal.gd`、
+  `info_surface.gd`、`test/test_components.gd`、`test/test_ui.gd`；用户报告手机顶栏
+  主牌小牌面仍错乱并定夺机制：「缩放应该是等比例直接缩放图片……而不是用小字体
+  导致缩放问题」）：
+  - 旧机制 = 按四档尺寸（NORMAL/SMALL/MEDIUM/BAR）从字号数组选档全量重建内部
+    布局——BAR 档 36×50 用 11px 角标挤 12×26 角标区，顶栏小牌面文字重叠/裁切
+  - 新机制 = CardWidget 内部**恒按 SIZE_NORMAL 基准布局**（角标/中央/王牌字号
+    单一常量，删四档字号数组与 size_kind 判档），视觉子件全部挂内容层 `_content`；
+    显示尺寸小于基准时内容层整体等比缩放（min 拟合两轴同值 + 居中留边，BAR 恰
+    0.5 零留边）——**小牌 = 缩小的大牌（图像式）**；不小于基准（手机手牌 96×134）
+    内容层原生铺满、字体按实尺寸清晰呈现（不放大插值）；角标/JOKER 镜像定位与
+    像素小丑居中改按布局基准（NORMAL 或显示尺寸）计算
+  - 揭主飞牌渐缩终点同步改**等比系数**（旧两轴独立 (0.72, 0.76) → 0.72 同值），
+    与落籍后内容层缩放同一口径、落位零跳变；`adopt_trump_widget` 逻辑不变
+    （`retarget` 语义改为改显示尺寸 + 重算内容层变换）；全部小牌消费方（顶栏/
+    信息栏/历史/牌堆/扣底展示/出牌区 MEDIUM）零代码改动自动生效
+  - 用例：新增 `test_card_widget_small_uniform_scale`（BAR 等比 0.5 零留边 / SMALL
+    等比居中留边 / 字号恒 NORMAL 基准 / 手牌档原生不缩放）；手机揭主用例增「落籍
+    牌内容层等比 0.5」断言；CardWidget 子件遍历类断言改经 `_content`
 - **揭主落位改「飞牌落籍」**（`script/table/trump_reveal.gd`、`card_widget.gd`、
   `info_surface.gd`、`game_table.gd`、`test/test_ui.gd`；用户报告「顶栏主牌飞入后显示
   有点问题……就用缩放的那张牌就可以了」）：

@@ -45,8 +45,9 @@ func take_widget() -> CardWidget:
 ## 播放飞牌动画：trump_card = 主 R 牌（trump.suit/rank）；
 ## target = 主牌展示位的全局中心坐标（trump_slot_center 测量，分支感知）；
 ## target_size = 落点目标牌面尺寸（trump_slot_size：桌面 SIZE_SMALL、手机 SIZE_BAR）——
-## 飞行渐缩至该尺寸，落位视觉与槽位重建牌面零跳变（旧版恒缩回 72×100：桌面与
-## 52×76 槽位一次跳变、手机 36×50 槽位放大成用户可见的不匹配）；
+## 飞行渐缩至其等比拟合系数（min 拟合两轴同值，与落籍后内容层等比缩放同一口径），
+## 落位视觉与槽内牌面零跳变（旧版恒缩回 72×100：桌面与 52×76 槽位一次跳变、
+## 手机 36×50 槽位放大成用户可见的不匹配）；
 ## on_done = 落位回调（控制器把主牌放入主牌展示位并 clear()）
 func play(root: Control, trump_card: Card, target: Vector2, target_size: Vector2, on_done: Callable) -> void:
 	clear()
@@ -65,7 +66,9 @@ func play(root: Control, trump_card: Card, target: Vector2, target_size: Vector2
 	# TRANS_CUBIC + EASE_OUT：起步快、逐渐减速（与皇冠动画一致）
 	tw.tween_property(_card_widget, "position", target - CardWidget.SIZE_NORMAL / 2.0, fly_duration) \
 		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	# 缩放终点 = 目标尺寸 / NORMAL（两轴独立换算，落位视觉尺寸恰为目标槽位尺寸）
-	tw.tween_property(_card_widget, "scale", target_size / CardWidget.SIZE_NORMAL, fly_duration) \
+	# 缩放终点 = 目标槽位尺寸 / NORMAL 的等比系数（min 拟合、两轴同值）——与落籍后
+	# 内容层的等比缩放同一口径（小牌 = 恒 NORMAL 基准渲染整体缩小），落位零跳变
+	var fit := minf(target_size.x / CardWidget.SIZE_NORMAL.x, target_size.y / CardWidget.SIZE_NORMAL.y)
+	tw.tween_property(_card_widget, "scale", Vector2(fit, fit), fly_duration) \
 		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tw.chain().tween_callback(on_done)
