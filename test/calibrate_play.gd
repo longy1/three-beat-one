@@ -11,10 +11,10 @@ const STEP_LIMIT := 3000
 
 ## 变体组：现行策略为基准，其余为单项消融与门槛扰动
 const VARIANTS := [
-	{name = "no_cap+cover(候选)", capture = false, cover = true, min_top = Card.RANK_K, gate_void = false},
-	{name = "no_cap+no_cover", capture = false, cover = false, min_top = Card.RANK_K, gate_void = false},
-	{name = "gate_void+cover", capture = true, cover = true, min_top = Card.RANK_K, gate_void = true},
-	{name = "current(全开)", capture = true, cover = true, min_top = Card.RANK_K, gate_void = false},
+	{name = "late_gate+cover(候选)", capture = true, cover = true, all_void = true, late = true},
+	{name = "void_gate+cover", capture = true, cover = true, all_void = true, late = false},
+	{name = "no_capture+cover", capture = false, cover = true, all_void = false, late = false},
+	{name = "capture全开(参考)", capture = true, cover = true, all_void = false, late = false},
 ]
 
 
@@ -22,16 +22,20 @@ func _initialize() -> void:
 	var results := {}
 	for v in VARIANTS:
 		AiPlay.capture_suit_on = v.capture
-		AiPlay.capture_gate_void = v.gate_void
+		AiPlay.capture_all_void_only = v.all_void
+		AiPlay.capture_late_only = v.late
 		AiPlay.cover_ace_on = v.cover
-		AiPlay.capture_min_top = v.min_top
+		AiPlay.capture_gate_void = false
+		AiPlay.capture_min_top = Card.RANK_K
 		results[v.name] = _run_batch()
 		print("done variant=%s n=%d win%%=%.2f" % [v.name, results[v.name].n,
 			100.0 * results[v.name].wins / maxf(1.0, results[v.name].n)])
 	# 恢复默认（现行策略），防串扰后续使用
-	AiPlay.capture_suit_on = true
-	AiPlay.capture_gate_void = false
+	AiPlay.capture_suit_on = false
+	AiPlay.capture_all_void_only = true
+	AiPlay.capture_late_only = false
 	AiPlay.cover_ace_on = true
+	AiPlay.capture_gate_void = false
 	AiPlay.capture_min_top = Card.RANK_K
 	_print_report(results)
 	quit(0)
@@ -39,7 +43,8 @@ func _initialize() -> void:
 
 func _run_batch() -> Dictionary:
 	var eng := GameEngine.new()
-	var rec := {n = 0, wins = 0, level = 0.0, capt = 0.0, gain = 0.0, koudi = 0, outcome = {}}
+	var rec := {n = 0, wins = 0, level = 0.0, capt = 0.0, gain = 0.0, koudi = 0, outcome = {},
+		av_n = 0, av_wins = 0}
 	for seed in range(1, GAMES_PER_VARIANT + 1):
 		eng.start_session(seed)
 		AiPolicy.rng.seed = seed * 1000003 + 41  # 叫分随机流按局固定（变体间一致）
@@ -73,6 +78,16 @@ func _run_batch() -> Dictionary:
 		if r.koudi_points > 0:
 			rec.koudi += 1
 		rec.outcome[seed] = 1 if r.banker_won else 0
+		# 子群体：本局曾出现「所有闲家公示无主」（公示 7.3 本局内持续有效）
+		var all_void := true
+		for d in 4:
+			if d != eng.banker_seat and not eng.trump_void_seats[d]:
+				all_void = false
+				break
+		if all_void:
+			rec.av_n += 1
+			if r.banker_won:
+				rec.av_wins += 1
 	return rec
 
 
@@ -87,9 +102,12 @@ func _print_report(results: Dictionary) -> void:
 			continue
 		var p := float(rec.wins) / n
 		var se := sqrt(p * (1.0 - p) / n)
-		var line := "V=%-16s n=%-4d 庄胜=%.2f%%±%.2f 平均级=%.2f 庄捉=%.1f 抠底=%.1f%% 庄收益=%.2f" % [
+		var line := "V=%-18s n=%-4d 庄胜=%.2f%%±%.2f 平均级=%.2f 庄捉=%.1f 抠底=%.1f%% 庄收益=%.2f" % [
 			v.name, n, 100.0 * p, 100.0 * se, rec.level / n, rec.capt / n,
 			100.0 * float(rec.koudi) / n, rec.gain / n]
+		if int(rec.av_n) > 0:
+			line += " | 曾全员无主局: %d（庄胜 %.1f%%）" % [int(rec.av_n),
+				100.0 * float(rec.av_wins) / int(rec.av_n)]
 		if v.name != base_name:
 			var same := 0
 			var up := 0    # 本变体庄胜、基准庄负（对庄家更有利）

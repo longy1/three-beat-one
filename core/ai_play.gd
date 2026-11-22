@@ -18,10 +18,10 @@ extends RefCounted
 ##   按庄家剩牌量动态放宽：残局守门无意义则解除避让），并按花色顶牌分级：
 ##   顶 ≤10 无赢张的门尽早清理，含 K/A 的门更多保留
 ## - 捕获门（用户口径「主花色」，见 _capture_suit）：每家闲家认一门本家最强副花色
-##   （顶 ≥K）留牌聚焦——**默认关闭**：蒙特卡洛 A/B（test/calibrate_play.gd，2000 局
-##   ×5 变体配对）测得任何强度的捕获门保留都净利于庄家（闲家方 −2 分百分点量级），
-##   机制与档位保留待 M3 精化；顶张压制（队友赢轮 A 要压不留，见
-##   _teammate_cover_option）测得弱正向，默认开启
+##   （顶 ≥K）留牌聚焦，仅在所有闲家无主的残局生效（capture_all_void_only 门禁，
+##   用户定夺：有主常态留牌配合跟喂守，不随便清别门）。MC 测注：该机制各形态
+##   净利庄家 ~2 分百分点（门禁覆盖 ~80% 对局），保留为定夺口径；顶张压制
+##   （队友赢轮 A 要压不留，见 _teammate_cover_option）弱正向默认开启
 ## 全部输出交由 GameEngine 校验；自动对局测试（test_ai_policy.gd）即其正确性验证。
 
 
@@ -158,6 +158,23 @@ static func choose_play(hand: Array, trump: TrumpInfo, plays: Array, seat: int, 
 	if plays.is_empty():
 		return _choose_lead(hand, trump, seat, banker_seat, history, trump_void)
 
+	# 捕获门门禁判定（用户定夺）：所有闲家（含本家）都无主 → 残局聚焦清别门；
+	# 有主常态不聚焦、留牌配合（跟牌/喂分/守门）。本家无主按手牌自判（公示滞后无妨）。
+	# capture_late_only 时再加严：庄家剩牌 ≤ 守门解除阈值（真残局，末局轮次已有限）。
+	var all_defenders_void := trump_void.size() == 4
+	if all_defenders_void:
+		for c in hand:
+			if trump.is_trump(c):
+				all_defenders_void = false
+				break
+		if all_defenders_void:
+			for d in 4:
+				if d != banker_seat and d != seat and not trump_void[d]:
+					all_defenders_void = false
+					break
+	if all_defenders_void and capture_late_only:
+		all_defenders_void = banker_cards >= 0 and banker_cards <= GUARD_PARTIAL_MIN
+
 	var lead := Combo.detect(plays[0].cards, trump)
 	if lead == null:
 		# 主牌甩打轮（7.3）：领出为不成型多张主牌，领出者必胜——纯垫牌；
@@ -167,7 +184,8 @@ static func choose_play(hand: Array, trump: TrumpInfo, plays: Array, seat: int, 
 		return build_discard(hand, trump, plays[0].cards.size(), feed,
 			_guard_avoid_suits(history, trump, seat, banker_seat, banker_cards),
 			_defender_focus_suit(history, trump, seat, banker_seat, hand),
-			false, seat != banker_seat, _banker_void_suits(history, trump, banker_seat))
+			false, seat != banker_seat, _banker_void_suits(history, trump, banker_seat),
+			all_defenders_void)
 	# 部分结算判定"当前最大者"：settle 与 plays 同构（键名 seat），直接传入
 	var cur: Dictionary = Trick.settle(plays, trump)
 	if not cur.ok:
@@ -242,7 +260,8 @@ static func choose_play(hand: Array, trump: TrumpInfo, plays: Array, seat: int, 
 	return build_discard(hand, trump, lead.cards.size(), feed,
 		_guard_avoid_suits(history, trump, seat, banker_seat, banker_cards),
 		_defender_focus_suit(history, trump, seat, banker_seat, hand), mate_void,
-		i_am_defender, _banker_void_suits(history, trump, banker_seat))
+		i_am_defender, _banker_void_suits(history, trump, banker_seat),
+		all_defenders_void)
 
 
 ## 未现身牌中是否仍存在能压过 beat_combo 的同型牌（下分前置条件）。
@@ -645,11 +664,13 @@ static func build_exhaust_play(class_cards: Array, hand: Array, n: int, suit_cla
 ## for_defender = 本手是闲家（choose_play 传入；直调旧口径缺省 false）；
 ## banker_void = 庄家已知缺门的副花色（choose_play 传 _infer_suit_voids 推断结果，
 ## capture_gate_void 时排除这些候选——庄家已不领的胜张无捕获价值）；
+## all_defenders_void = 所有闲家（含本家）已无主（choose_play 按公示 + 本家手牌判定；
+## capture_all_void_only 时捕获门仅此残局生效——有主常态留牌配合，用户定夺）；
 ## 非喂分时按 _capture_suit 设捕获门（capture_defenders_only 时仅闲家生效）：
 ## 门内顶张与分牌留牌优先级高于其它副花色
 static func build_discard(hand: Array, trump: TrumpInfo, n: int, feed_teammate := false,
 		avoid_suits: Array = [], focus_suits: Array = [], mate_void := false,
-		for_defender := false, banker_void: Array = []) -> Array:
+		for_defender := false, banker_void: Array = [], all_defenders_void := false) -> Array:
 	var has_trump := false
 	for c in hand:
 		if trump.is_trump(c):
@@ -657,6 +678,7 @@ static func build_discard(hand: Array, trump: TrumpInfo, n: int, feed_teammate :
 			break
 	var capture := {suit = -1, top = -1}
 	if not feed_teammate and capture_suit_on \
+			and (not capture_all_void_only or all_defenders_void) \
 			and (not capture_defenders_only or for_defender):
 		capture = _capture_suit(hand, trump, focus_suits, banker_void)
 	var dump: Array = hand.duplicate()
@@ -677,11 +699,13 @@ const GUARD_DEEP_SHED := 4    ## 中间档的「深清」判定：队友垫牌�
 
 
 ## 策略开关（蒙特卡洛 A/B 台架 test/calibrate_play.gd 运行期改写；出牌决策本身
-## 零随机、同种子配对可复现）。捕获门默认**关闭**：2000 局/变体 ×5 轮配对对照测得
-## 任何强度的捕获门保留都净利于庄家（闲家方净负 ~2 分百分点，4σ），机制保留在
-## 代码与台架中待 M3 精化（如喂分感知档位）；顶张压制测得弱正向（闲家方 +0.3pp）
-## 默认开启
-static var capture_suit_on := false        ## 捕获门（最强副花色留牌聚焦）总开关（MC 数据默认关）
+## 零随机、同种子配对可复现）。捕获门默认开启但带「全员无主」门禁（用户定夺：
+## 有主常态留牌配合跟喂守，全员无主残局才聚焦清别门）——MC 七轮配对注记：该
+## 机制各形态（含全员无主/真残局门禁）都净利庄家 ~2 分百分点（门禁覆盖 ~80% 对局，
+## 两档门禁几无差异），保留为用户定夺口径；顶张压制弱正向（闲家方 +0.3pp）默认开启
+static var capture_suit_on := true         ## 捕获门（最强副花色留牌聚焦）总开关（用户定夺开启）
+static var capture_all_void_only := true   ## 捕获门仅全员无主残局生效（用户定夺：有主常态留牌配合）
+static var capture_late_only := false      ## 门禁再加严：庄家剩牌 ≤ 守门解除阈值（可选加严）
 static var capture_defenders_only := false ## 捕获门仅闲家生效（庄家垫牌保持旧口径）
 static var capture_top_only := false       ## 仅保护捕获门顶张（门内分牌与别门分牌同档旧口径）
 static var capture_gate_void := false      ## 捕获门候选排除庄家已知缺门（缺门胜张无捕获价值）
