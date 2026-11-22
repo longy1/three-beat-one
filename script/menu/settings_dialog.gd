@@ -12,6 +12,7 @@ var _changed: Callable
 var _main_button: Button
 var _order_button: Button
 var _mobile_button: Button
+var _autopilot_button: Button
 
 
 static func create(parent: Node, on_changed: Callable) -> SettingsDialog:
@@ -78,6 +79,11 @@ func _build(on_close: Callable) -> void:
 	_mobile_button.pressed.connect(func():
 		AppSettings.mobile_ui = not AppSettings.mobile_ui
 		_apply_change(_mobile_button, _mobile_text()))
+	# AI 代打（测试辅助）：关 ⇄ 开（人类 0 号位由 AiPolicy 自动出牌，仅单机生效）
+	_autopilot_button = _row_button(box, "AI 代打（测试）", _autopilot_text())
+	_autopilot_button.pressed.connect(func():
+		AppSettings.autopilot = not AppSettings.autopilot
+		_apply_change(_autopilot_button, _autopilot_text()))
 
 	var done := Button.new()
 	done.text = "完成"
@@ -117,3 +123,7 @@ func _order_text() -> String:
 
 func _mobile_text() -> String:
 	return "开" if AppSettings.mobile_ui else "关"
+
+
+func _autopilot_text() -> String:
+	return "开" if AppSettings.autopilot else "关"

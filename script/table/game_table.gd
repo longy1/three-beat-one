@@ -356,6 +356,14 @@ func _on_net_game_started(data: Dictionary) -> void:
 ## 纪律：座位非人类时统一 action_bar.reset()——按钮界面只在人类轮到时存在，
 ## submit 提交方法因此无须任何清理（旧版「不得清理」竞态补丁的根治点）。
 
+## 该座位本回合是否由 AI 代打：AI 三家恒是；人类 0 号位在 AI 代打开启时
+## （AppSettings.autopilot 测试辅助）与 AI 三家走同一条 AiPolicy + submit_* 链路
+## （仅单机——联机由服务端权威驱动，人类动作必须真实提交）。返回 true 时
+## *_required 处理器走 else 分支：不摆人类操作面板，经 _run_ai 节拍后自动提交。
+func _is_ai_seat(seat: int) -> bool:
+	return seat != HUMAN_SEAT or (AppSettings.autopilot and not _online)
+
+
 func _on_auction_required(seat: int) -> void:
 	_crown_anim.clear()  # 新局拍卖开始：清除上一局的庄家皇冠
 	_trump_reveal.clear()  # 及揭主牌面（正常对局不会残留，防御性清理）
@@ -363,7 +371,7 @@ func _on_auction_required(seat: int) -> void:
 	if _deal_active:
 		return  # 发牌/排序动画未完：AI 不表态、人类不出拍卖条（气泡等状态驱动
 		# 刷新照常）；动画结束 _on_deal_done 按引擎当前轮转补跑本处理器
-	if seat == HUMAN_SEAT:
+	if not _is_ai_seat(seat):
 		_show_auction_bar()
 	else:
 		action_bar.reset()
@@ -376,7 +384,7 @@ func _on_auction_required(seat: int) -> void:
 func _on_trump_required(seat: int) -> void:
 	_refresh()
 	_crown_anim.play(self, seat, seat_panels)  # 拍卖结束：皇冠飞向出牌庄家
-	if seat == HUMAN_SEAT:
+	if not _is_ai_seat(seat):
 		_show_trump_picker()
 	else:
 		action_bar.reset()
@@ -402,7 +410,7 @@ func _on_discard_required(seat: int) -> void:
 		_info.set_trump(trump_card)
 		_trump_reveal.clear())
 	_refresh()
-	if seat == HUMAN_SEAT:
+	if not _is_ai_seat(seat):
 		hand_area.begin_select("discard")
 		_show_discard_bar()
 		_show_bottom_cards()
@@ -426,7 +434,7 @@ func _on_play_required(seat: int) -> void:
 	_last_trick_winner = -1
 	_trick_display_cleared = true
 	_refresh()
-	if seat == HUMAN_SEAT:
+	if not _is_ai_seat(seat):
 		hand_area.begin_select("play")
 		_render_hand()
 		_show_play_bar()

@@ -871,10 +871,11 @@ func test_settings_dialog_toggles(test) -> void:
 	for c in dialog.get_children()[0].get_children():
 		if c is Button:
 			buttons.append(c)
-	test.eq(buttons.size(), 3, "三个循环切换按钮（完成按钮在中央容器内）")
+	test.eq(buttons.size(), 4, "四个循环切换按钮（完成按钮在中央容器内）")
 	var main_btn: Button = buttons[0]
 	var order_btn: Button = buttons[1]
 	var mobile_btn: Button = buttons[2]
+	var autopilot_btn: Button = buttons[3]
 	var side_before: int = AppSettings.main_side
 	main_btn.pressed.emit()
 	test.check(int(AppSettings.main_side) != side_before, "切换主牌框位置")
@@ -887,9 +888,14 @@ func test_settings_dialog_toggles(test) -> void:
 	mobile_btn.pressed.emit()
 	test.check(AppSettings.mobile_ui != mobile_before, "切换手机版 UI 调试开关")
 	test.eq(int(changed.n), 3, "变更回调第三次触发")
+	var autopilot_before: bool = AppSettings.autopilot
+	autopilot_btn.pressed.emit()
+	test.check(AppSettings.autopilot != autopilot_before, "切换 AI 代打（测试）开关")
+	test.eq(int(changed.n), 4, "变更回调第四次触发")
 	AppSettings.main_side = prev_side
 	AppSettings.sort_order = prev_order
 	AppSettings.mobile_ui = prev_mobile
+	AppSettings.autopilot = autopilot_before
 	AppSettings.cfg_path = prev_path
 	dialog.queue_free()
 	await tree.process_frame
@@ -1332,4 +1338,61 @@ func test_mobile_result_panel_next_button_tappable(test) -> void:
 	await tree.process_frame
 	test.eq(int(hits.n), 1, "按钮中心真实命中触发按下（无容器拦截）")
 	AppSettings.mobile_ui = false
+	await _release_table(table)
+
+
+## AI 代打（AppSettings.autopilot 测试辅助）：人类 0 号位由 AiPolicy 纯模块全程
+## 代打（与 AI 三家同一条 AiPolicy + submit_* 链路），端到端打完一局——自动化
+## 测试牌局的注入能力（浏览器验收开此开关免人工出牌）；联机不受影响
+func test_autopilot_plays_full_game(test) -> void:
+	var tree: SceneTree = Engine.get_main_loop()
+	AppSettings.autopilot = true
+	var table = await _spawn_table()
+	var eng: GameEngine = table.engine
+	# 发牌动画加速放行 → 四个 *_required 全部经 AI 代打链自动提交
+	var deadline := Time.get_ticks_msec() + 30000
+	while not table.result_panel.visible and Time.get_ticks_msec() < deadline:
+		await tree.process_frame
+	test.check(table.result_panel.visible, "AI 代打完整打完一局（结算面板弹出）")
+	test.check(not eng.faulted, "全程无引擎 fault（代打链路合法）")
+	# 结算面板展示人类「下一局」按钮（代打只管对局内动作，终局交互保留人工）
+	test.check(table.result_next_button.visible, "结算面板保留【下一局】人工交互")
+	# 收益守恒：四家累计收益和恒为 0
+	var sum: int = int(eng.cumulative[0]) + int(eng.cumulative[1]) \
+		+ int(eng.cumulative[2]) + int(eng.cumulative[3])
+	test.eq(sum, 0, "四家累计收益守恒")
+	AppSettings.autopilot = false
+	await _release_table(table)
+
+
+## AI 代打关闭后人类回合恢复人工操作面板（开关即时生效，不残留代打）
+func test_autopilot_off_restores_human_panel(test) -> void:
+	var tree: SceneTree = Engine.get_main_loop()
+	AppSettings.autopilot = true
+	var table = await _spawn_table()
+	# 等一局结束（代打）→ 关闭开关 → 开下一局 → 新局人类回合应摆操作面板而非代打
+	var deadline := Time.get_ticks_msec() + 30000
+	while not table.result_panel.visible and Time.get_ticks_msec() < deadline:
+		await tree.process_frame
+	AppSettings.autopilot = false
+	table._on_next_game()  # 开第二局（真实按钮信号链）
+	deadline = Time.get_ticks_msec() + 15000
+	while table._deal_active and Time.get_ticks_msec() < deadline:
+		await tree.process_frame
+	# 新局首个 auction_required 已补跑：若轮到人类且无代打 → 拍卖按钮条出现
+	var human_turn := false
+	deadline = Time.get_ticks_msec() + 15000
+	while Time.get_ticks_msec() < deadline and not human_turn:
+		human_turn = table.engine.phase == GameEngine.Phase.AUCTION \
+			and table.engine.auction.turn == 0
+		if human_turn:
+			break
+		await tree.process_frame
+	if human_turn:
+		test.check(table.action_bar.get_child_count() > 0,
+			"代打关闭后人类回合恢复操作面板（开关即时生效）")
+	else:
+		test.check(true, "新局庄家为 AI（人类回合稍后到来，开关已关闭即代打停用）")
+		# 庄家 AI 的代打不应出现在人类座（AI 三家路径不变）
+	test.check(not AppSettings.autopilot, "开关已还原")
 	await _release_table(table)

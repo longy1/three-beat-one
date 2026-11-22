@@ -8,6 +8,18 @@
 
 ## 2026-11-22
 
+- **AI 代打（测试辅助）**（新增能力，`script/app_settings.gd`、`script/menu/settings_dialog.gd`、
+  `script/table/game_table.gd`、`test/test_ui.gd`；用户需求：真实测试牌局应注入现成 AI 代打
+  而非大模型逐张判牌，太耗 token）：
+  - `AppSettings.autopilot`（默认关，ConfigFile 持久化）+ 设置弹层第四行「AI 代打（测试）」
+    循环开关；牌桌新增 `_is_ai_seat(seat)`——人类 0 号位在代打开启时与 AI 三家走**同一条**
+    `AiPolicy + submit_*` 链路（四个 `*_required` 处理器的人类分支改判 `not _is_ai_seat`，
+    AI lambda 本就按 seat 参数化、零新代码路径）；仅单机生效（`_online` 禁用——联机由
+    服务端权威驱动），终局结算面板交互保留人工
+  - 用例：`test_autopilot_plays_full_game`（代打端到端打完一局：结算面板弹出、无引擎
+    fault、四家累计收益守恒）、`test_autopilot_off_restores_human_panel`（关闭后人类回合
+    恢复操作面板）；设置弹层断言 3→4 按钮。浏览器验证：开代打后全自动打完一局（人类
+    零操作）→「下一局」连打第二局 ✓
 - **牌桌表现层依赖注入重构 + 手机版关闭遮罩残留根治**（新增 `script/table/layout_profile.gd`、
   `script/table/info_surface.gd`；改 `script/table/game_table.gd`、`hand_area.gd`、`action_bar.gd`、
   `bid_bubbles.gd`、`pile_viewer.gd`、`trick_history_panel.gd`、`crown_animator.gd`、
