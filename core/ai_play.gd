@@ -15,6 +15,9 @@ extends RefCounted
 ##   （防守方在队友领先时垫分喂队友）；垫牌避开队友已清的副花色（每门留一家闲家守门，
 ##   按庄家剩牌量动态放宽：残局守门无意义则解除避让），并按花色顶牌分级：
 ##   顶 ≤10 无赢张的门尽早清理，含 K/A 的门更多保留
+## - 捕获门（用户口径「主花色」）：每家闲家认一门本家最强副花色（顶 ≥K），
+##   留牌优先级高于其它所有副花色——门内顶张压轴、分牌随顶张保留，别门牌先清尽；
+##   避免各门都留一点分牌而赢张早丢，末局庄家剩一门时有人能抓住（见 _capture_suit）
 ## 全部输出交由 GameEngine 校验；自动对局测试（test_ai_policy.gd）即其正确性验证。
 
 
@@ -605,7 +608,8 @@ static func build_exhaust_play(class_cards: Array, hand: Array, n: int, suit_cla
 ## 垫牌：优先非主牌、非分牌；花色按顶牌牌力分级（弱门先清、K/A 强门留）；
 ## feed_teammate 时优先垫分牌喂队友；avoid_suits 的花色最后才垫（守门协调）；
 ## focus_suits 为无主闲家的聚焦门（整门最先清，见 _defender_focus_suit）；
-## mate_void = 队友已公示无主（主牌分降为可垫档，见 _dump_key_asc）
+## mate_void = 队友已公示无主（主牌分降为可垫档，见 _dump_key_asc）；
+## 非喂分时按 _capture_suit 设捕获门：门内顶张与分牌留牌优先级高于其它副花色
 static func build_discard(hand: Array, trump: TrumpInfo, n: int, feed_teammate := false,
 		avoid_suits: Array = [], focus_suits: Array = [], mate_void := false) -> Array:
 	var has_trump := false
@@ -613,9 +617,13 @@ static func build_discard(hand: Array, trump: TrumpInfo, n: int, feed_teammate :
 		if trump.is_trump(c):
 			has_trump = true
 			break
+	var capture := {suit = -1, top = -1}
+	if not feed_teammate:
+		capture = _capture_suit(hand, trump, focus_suits)
 	var dump: Array = hand.duplicate()
 	dump.sort_custom(_dump_key_asc(trump, feed_teammate, avoid_suits,
-		_suit_classes(hand, trump), focus_suits, not has_trump, mate_void))
+		_suit_classes(hand, trump), focus_suits, not has_trump, mate_void,
+		capture.suit, capture.top))
 	return dump.slice(0, n)
 
 
@@ -645,9 +653,12 @@ static func _pair_power_asc(trump: TrumpInfo) -> Callable:
 ##   庄家领主逼牌必抽走小分主、拿去杀也会被更大的主盖掉，留分不如留大牌
 ##   （无分大牌主照旧最后保留）→ 花色强弱分级（弱门先清，按顶牌牌力细化）
 ## → avoid_suits 花色靠后（守门协调）→ 牌力低者在前
+## 捕获门（capture_suit ≥ 0 且非喂分）：门内顶张（档 4）与门内分牌（档 3）插到
+## 别门分牌（档 2）之后垫出、主牌（档 5）之前——留牌优先级高于一切其它副花色，
+## 见 _capture_suit 与 _dump_tier；feed 喂分与缺省口径（-1）不受影响
 static func _dump_key_asc(trump: TrumpInfo, feed: bool, avoid_suits: Array,
 		suit_classes: Dictionary = {}, focus_suits: Array = [], no_trump := false,
-		mate_void := false) -> Callable:
+		mate_void := false, capture_suit := -1, capture_top := -1) -> Callable:
 	return func(a: Card, b: Card) -> bool:
 		var at := 1 if trump.is_trump(a) else 0
 		var bt := 1 if trump.is_trump(b) else 0
@@ -658,6 +669,11 @@ static func _dump_key_asc(trump: TrumpInfo, feed: bool, avoid_suits: Array,
 				bt = 0
 		if at != bt:
 			return at < bt
+		if capture_suit >= 0 and at == 0:
+			var ta := _dump_tier(trump, a, capture_suit, capture_top)
+			var tb := _dump_tier(trump, b, capture_suit, capture_top)
+			if ta != tb:
+				return ta < tb
 		var ap: int = a.points()
 		var bp: int = b.points()
 		if no_trump and not feed:
@@ -683,6 +699,63 @@ static func _dump_key_asc(trump: TrumpInfo, feed: bool, avoid_suits: Array,
 		if av != bv:
 			return av < bv
 		return trump.card_power(a) < trump.card_power(b)
+
+
+## 捕获门（用户口径「主花色」）：本家最强的副花色，闲家垫牌的留牌聚焦门——
+## 顶牌牌力最高者当选（平手先比 ≥K 赢张数、再比持牌数，NORMAL_SUITS 顺序定谳），
+## 且顶牌须 ≥K 才设（Q 以下顶张无捕获价值，设了反而错保 junk）。聚焦门
+## （无主整门清空，见 _defender_focus_suit）排除在外。无候选返回 {suit = -1, top = -1}。
+## 捕获门的留牌优先级高于一切其它副花色（档位见 _dump_tier）：别门牌先清尽，
+## 本家尽早变成别门缺门可杀；门内顶张与随行分牌保留到最末——闲家不再「各门都留
+## 一点」，末局庄家只剩一门时总有一家握着能压住的手牌。
+static func _capture_suit(hand: Array, trump: TrumpInfo, focus_suits: Array = []) -> Dictionary:
+	var top := {}
+	var winners := {}
+	var count := {}
+	for c in hand:
+		var s: int = trump.effective_suit(c)
+		if s == TrumpInfo.CLASS_TRUMP or focus_suits.has(s):
+			continue
+		var power := trump.card_power(c)
+		top[s] = maxi(top.get(s, 0), power)
+		count[s] = count.get(s, 0) + 1
+		if power >= Card.RANK_K:
+			winners[s] = winners.get(s, 0) + 1
+	var best := -1
+	var best_top := -1
+	var best_winners := -1
+	var best_count := -1
+	for s in Card.NORMAL_SUITS:
+		if not top.has(s) or int(top[s]) < Card.RANK_K:
+			continue
+		var t := int(top[s])
+		var w := int(winners.get(s, 0))
+		var nc := int(count[s])
+		if t > best_top or (t == best_top and w > best_winners) \
+				or (t == best_top and w == best_winners and nc > best_count):
+			best = s
+			best_top = t
+			best_winners = w
+			best_count = nc
+	return {suit = best, top = best_top}
+
+
+## 垫牌侧牌的捕获档位（_dump_key_asc 捕获门排序用；仅 at == 0 的侧牌会走到这里，
+## 主牌被 mate_void 降档到此的必是带分主牌）：按「保护确定性」分四档——
+## 1 无分牌（含捕获门无分非顶张与降档主牌分）：垫出零分损失，最安全先垫
+## 2 捕获门以外花色的分牌：准保护（垫出次序由档内花色分级/守门避让细分）
+## 3 捕获门分牌：随门内顶张赢轮计分，确定性保护
+## 4 捕获门顶张：门内最高牌力（≥K），绝对赢张压轴
+static func _dump_tier(trump: TrumpInfo, card: Card, capture_suit: int, capture_top: int) -> int:
+	if trump.is_trump(card):
+		return 1
+	if trump.effective_suit(card) == capture_suit:
+		if capture_top >= 0 and trump.card_power(card) >= capture_top:
+			return 4
+		if card.points() > 0:
+			return 3
+		return 1
+	return 2 if card.points() > 0 else 1
 
 
 ## 垫牌的花色强弱分级（按花色顶牌牌力三档）：

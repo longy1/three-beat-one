@@ -319,6 +319,47 @@ func test_defender_discard_clears_weak_suits_first(test) -> void:
 	test.eq(AiPlay.build_discard(hand, trump, 5), [hand[3], hand[2], hand[5], hand[4], hand[1]], "强门最后从小牌 ♦8 动起（♦A 压轴）")
 
 
+## 捕获门（用户口径「主花色」）：每家闲家认本家最强副花色（顶 ≥K）为捕获门，
+## 垫牌留牌优先级高于其它所有副花色——门内顶张压轴、门内分牌随顶张保留，
+## 别门牌（含分牌）先清尽；门内无分非顶张照旧先垫；顶 <K 不设捕获门（旧行为）
+func test_defender_capture_suit_retention(test) -> void:
+	var trump := TrumpInfo.new(Card.Suit.SPADE, Card.RANK_9)
+	# 捕获门 = ♦（顶 A > ♥ 顶 K 之类别门）：♦A 压轴、♦10 随顶张保留；
+	# 旧行为里 ♦A 是 0 分牌，会在别门分牌 ♣5 之前被垫掉（赢张早丢的病灶）
+	var hand := [C(Card.Suit.DIAMOND, Card.RANK_A, 0), C(Card.Suit.DIAMOND, Card.RANK_10, 0),
+		C(Card.Suit.DIAMOND, Card.RANK_7, 0), C(Card.Suit.CLUB, Card.RANK_5, 0),
+		C(Card.Suit.CLUB, Card.RANK_7, 0), C(Card.Suit.SPADE, Card.RANK_7, 0)]
+	var cs := AiPlay._capture_suit(hand, trump)
+	test.eq(cs.suit, Card.Suit.DIAMOND, "顶 A 的 ♦ 当选捕获门")
+	test.eq(AiPlay.build_discard(hand, trump, 2), [hand[4], hand[2]],
+		"无分组照旧先垫（♣7 → 捕获门无分非顶张 ♦7）")
+	test.eq(AiPlay.build_discard(hand, trump, 3), [hand[4], hand[2], hand[3]],
+		"别门分牌 ♣5 先于捕获门牌垫出（旧行为此处垫 ♦A）")
+	test.eq(AiPlay.build_discard(hand, trump, 5), [hand[4], hand[2], hand[3], hand[1], hand[0]],
+		"♦10 随顶张保留、♦A 压轴（末局庄家剩 ♦ 时抓得住）")
+	# 顶 <K：不设捕获门，保持旧口径（0 分牌先垫）
+	var hand2 := [C(Card.Suit.HEART, Card.RANK_Q, 0), C(Card.Suit.HEART, Card.RANK_7, 0),
+		C(Card.Suit.CLUB, Card.RANK_5, 0), C(Card.Suit.SPADE, Card.RANK_7, 0)]
+	test.eq(AiPlay._capture_suit(hand2, trump).suit, -1, "♥ 顶 Q < K → 不设捕获门")
+	test.eq(AiPlay.build_discard(hand2, trump, 1), [hand2[1]], "无捕获门 → 旧行为垫 ♥7")
+	# 平手裁决：顶牌同大先比 ≥K 赢张数，再比持牌数
+	var hand3 := [C(Card.Suit.HEART, Card.RANK_A, 0), C(Card.Suit.HEART, Card.RANK_K, 0),
+		C(Card.Suit.CLUB, Card.RANK_A, 0), C(Card.Suit.CLUB, Card.RANK_5, 0)]
+	test.eq(AiPlay._capture_suit(hand3, trump).suit, Card.Suit.HEART,
+		"顶同大（A）：♥ 有 A+K 两赢张 > ♣ 单 A → ♥ 当选")
+	# （♣9 是常主 R 不能作 ♣ 门成员，与守门用例同口径）
+	var hand4 := [C(Card.Suit.HEART, Card.RANK_A, 0), C(Card.Suit.HEART, Card.RANK_5, 0),
+		C(Card.Suit.CLUB, Card.RANK_A, 0), C(Card.Suit.CLUB, Card.RANK_8, 0),
+		C(Card.Suit.CLUB, Card.RANK_7, 0)]
+	test.eq(AiPlay._capture_suit(hand4, trump).suit, Card.Suit.CLUB,
+		"顶/赢张全平：♣ 持 3 张 > ♥ 2 张 → ♣ 当选")
+	# feed 喂分档位不受捕获门影响：分牌大者在前
+	var hand5 := [C(Card.Suit.DIAMOND, Card.RANK_A, 0), C(Card.Suit.DIAMOND, Card.RANK_10, 0),
+		C(Card.Suit.CLUB, Card.RANK_5, 0)]
+	test.eq(AiPlay.build_discard(hand5, trump, 1, true), [hand5[1]],
+		"feed：♦10 照喂（捕获门档位跳过）")
+
+
 ## 无主闲家垫牌：①5 与无分牌同档尽早甩出（无主时 5 无赢张价值，留 5 意义不大）；
 ## ②聚焦门 = 队友已垫大牌（≥K）且本家顶 ≤Q 的花色整门先清（守门对该门失效）；
 ## 有主闲家与 feed 喂分档位不变
