@@ -360,6 +360,51 @@ func test_defender_capture_suit_retention(test) -> void:
 		"feed：♦10 照喂（捕获门档位跳过）")
 
 
+## 队友赢轮的顶张压制：队友打副牌且庄家尚未出手时，我握门内绝对顶张 A 且能
+## 严格压过当前牌 → 直接压上（同点后出不压前出，先出否认庄家复本，夺轮只能杀主；
+## 副牌无 2——所有 2 皆常主归主牌类）；压不过（队友已领同点 A）、K 级非顶张、
+## 庄家已出手、主牌轮 → 照旧跟最小不拆台
+func test_defender_covers_teammate_side_lead_with_ace(test) -> void:
+	var trump := TrumpInfo.new(Card.Suit.SPADE, Card.RANK_9)
+	# 队友丁（座位 3）领 ♥K，庄家（座位 2）未出手；我（座位 1）握 ♥5 + ♥A
+	var plays := [{seat = 3, cards = [C(Card.Suit.HEART, Card.RANK_K, 0)], role = FollowRule.Role.LEAD}]
+	var hand := [C(Card.Suit.HEART, Card.RANK_5, 0), C(Card.Suit.HEART, Card.RANK_A, 0),
+		C(Card.Suit.SPADE, Card.RANK_7, 0)]
+	test.eq(AiPlay.choose_play(hand, trump, plays, 1, 2), [hand[1]],
+		"队友领副牌、庄家未出：♥A 压上（旧行为出最小 ♥5）")
+	# 对子轮同理：AA 压上否认庄家 AA 复本
+	var plays_pair := [{seat = 3, cards = [C(Card.Suit.HEART, Card.RANK_K, 0),
+		C(Card.Suit.HEART, Card.RANK_K, 1)], role = FollowRule.Role.LEAD}]
+	var hand2 := [C(Card.Suit.HEART, Card.RANK_A, 0), C(Card.Suit.HEART, Card.RANK_A, 1),
+		C(Card.Suit.SPADE, Card.RANK_7, 0)]
+	test.eq(AiPlay.choose_play(hand2, trump, plays_pair, 1, 2), [hand2[0], hand2[1]],
+		"队友领 ♥K 对：AA 压上")
+	# 队友已领同点 ♥A（复本同点压不过，后出不压前出）：不白扔第二张 A
+	var plays_a := [{seat = 3, cards = [C(Card.Suit.HEART, Card.RANK_A, 0)], role = FollowRule.Role.LEAD}]
+	var hand3 := [C(Card.Suit.HEART, Card.RANK_5, 0), C(Card.Suit.HEART, Card.RANK_A, 0),
+		C(Card.Suit.SPADE, Card.RANK_7, 0)]
+	test.eq(AiPlay.choose_play(hand3, trump, plays_a, 1, 2), [hand3[0]],
+		"队友已领 ♥A：同点压不过 → 跟最小 ♥5（不白扔复本）")
+	# K 非绝对顶张（会再被庄家 A 压）：不构成压制，照旧跟最小
+	var plays_q := [{seat = 3, cards = [C(Card.Suit.HEART, Card.RANK_Q, 0)], role = FollowRule.Role.LEAD}]
+	var hand4 := [C(Card.Suit.HEART, Card.RANK_5, 0), C(Card.Suit.HEART, Card.RANK_K, 0),
+		C(Card.Suit.SPADE, Card.RANK_7, 0)]
+	test.eq(AiPlay.choose_play(hand4, trump, plays_q, 1, 2), [hand4[0]],
+		"握 ♥K 非顶张：照旧跟最小 ♥5")
+	# 庄家领出被队友压过（庄家已出手）：轮局已稳，不浪费顶张
+	var plays_banker := [
+		{seat = 2, cards = [C(Card.Suit.HEART, Card.RANK_8, 0)], role = FollowRule.Role.LEAD},
+		{seat = 3, cards = [C(Card.Suit.HEART, Card.RANK_K, 0)], role = FollowRule.Role.FOLLOW_TYPE}]
+	test.eq(AiPlay.choose_play(hand, trump, plays_banker, 1, 2), [hand[0]],
+		"庄家已出手、队友赢轮：跟最小 ♥5（♥A 留作后手捕获）")
+	# 主牌轮不适用（保杀牌）：队友领主牌，照旧跟最小
+	var plays_trump := [{seat = 3, cards = [C(Card.Suit.SPADE, Card.RANK_7, 0)], role = FollowRule.Role.LEAD}]
+	var hand5 := [C(Card.Suit.SPADE, Card.RANK_5, 0), C(Card.Suit.SPADE, Card.RANK_A, 0),
+		C(Card.Suit.HEART, Card.RANK_7, 0)]
+	test.eq(AiPlay.choose_play(hand5, trump, plays_trump, 1, 2), [hand5[0]],
+		"队友领主牌单张：照旧跟最小 ♠5")
+
+
 ## 无主闲家垫牌：①5 与无分牌同档尽早甩出（无主时 5 无赢张价值，留 5 意义不大）；
 ## ②聚焦门 = 队友已垫大牌（≥K）且本家顶 ≤Q 的花色整门先清（守门对该门失效）；
 ## 有主闲家与 feed 喂分档位不变

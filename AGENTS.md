@@ -33,7 +33,7 @@
 常用命令（在本仓库根目录执行）：
 
 ```bash
-# 单元/规则测试（顺序全量，约 100s；全部通过退出码 0；当前 14 套件 179 用例，含联机回环与存储套件）
+# 单元/规则测试（顺序全量，约 100s；全部通过退出码 0；当前 14 套件 180 用例，含联机回环与存储套件）
 S:/Program/Godot/Godot_v4.7.2-stable_win64_console.exe --headless --path . -s test/run_tests.gd
 
 # 并行全量（push 前必跑；分片并发墙钟 ~25s，分片数默认 = 逻辑核数封顶 8，可 N=6 覆盖）
@@ -120,7 +120,7 @@ font/     NotoSansSC-Regular.subset.otf（中文子集 ~1.9MB，字集=源码递
 theme/    default.tres（项目默认字体主题，project.godot gui/theme/custom 引用）
 tool/     subset_font.py（字体子集化脚本；文案新增字符后重跑）
 test/     test_framework.gd + test_base.gd/ui_test_base.gd（共享基类）+ suite_registry.gd（套件注册单一事实源）
-          + test_*.gd（14 套件 179 用例，含 test_architecture.gd 架构守护、test_online.gd 联机回环、
+          + test_*.gd（14 套件 180 用例，含 test_architecture.gd 架构守护、test_online.gd 联机回环、
           test_store.gd 存储套件）+ run_tests.gd + smoke_ui.gd
           + calibrate_bidding.gd（叫分校准工具，独立 -s 入口）
 doc/      三打哈规则.md（唯一规则依据）、三打哈-Godot工程计划.md、重构规范.md、coding.md（编码规范，编码时查阅）、update.md（代码变更史归档）
@@ -208,6 +208,12 @@ build/    导出产物（不入库；_font_src/ 为字体源本地缓存；导�
     别门分牌 → 捕获门分牌 → 捕获门顶张压轴：别门牌先清尽使本家尽早变别门缺门
     可杀，门内顶张与随行分牌留到最末——根治「各门都留一点分牌、0 分赢张早丢，
     末局庄家剩一门抓不住」；feed 喂分档位不变，顶 <K 不设门保持旧口径
+  - 闲家队友赢轮顶张压制（2026-11-22 迭代）：队友打副牌且庄家尚未出手（庄家座位
+    不在本轮 plays 中）时，我方同型跟牌选项含门内绝对顶张 A 且能严格压过当前牌
+    → 直接出该顶张压上（`_teammate_cover_option` 按牌面 rank 判顶）——同点后出
+    不压前出，先出 A 即否认庄家手里的另一复本，庄家夺轮只能动主牌杀（耗其主控）；
+    压不过（队友已领同点 A）、仅 K 级（会再被庄家 A 压）、庄家已出手（轮局已稳）、
+    主牌轮（保杀牌）照旧跟最小不拆台；副牌无 2（所有 2 皆常主归主牌类）
   - 队友无主后的垫牌（2026-11-18 迭代）：闲家有主但队友已公示无主时，主牌集中在我与
     庄家手中——庄家领主逼牌必抽走小分主、拿分主杀也会被更大的主盖掉 → **主牌分降为
     可垫档**（`build_discard` mate_void 通道），无分大牌主（A/2/王等）照旧最后保留；

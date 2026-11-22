@@ -8,7 +8,9 @@ extends RefCounted
 ## - 叫主：花色按张数/大牌/对子加权；R 选持有最多（成对额外加成）的点数
 ## - 扣底：保留顶牌最强的副花色整门（赢张引擎），其余分牌优先入底（规则 8.2 策略注记），不扣常主
 ## - 领出：手中牌力最大的完整牌型（拖拉机 > 对子 > 单张）
-## - 跟牌：有同型 → 队友领先就出最小（不拆台），否则能赢用最小，赢不了出最小
+## - 跟牌：有同型 → 队友赢轮且庄家未出手、副牌轮握门内绝对顶张（A/2）→ 压上
+##   （先出否认庄家同点复本，见 _teammate_cover_option）；其余队友领先出最小
+##   （不拆台），否则能赢用最小，赢不了出最小
 ## - 下分：庄家当前领先且未现身牌中仍有同型能压过其当前牌（队友可能握有）→ 垫分进该轮；
 ##   确定无人能压（如双大王已现身、庄家出小王）→ 保留分牌
 ## - 杀/垫：无领出花色时，桌面 ≥10 分或最后一手且能压过 → 最小杀；否则垫最差牌
@@ -184,11 +186,22 @@ static func choose_play(hand: Array, trump: TrumpInfo, plays: Array, seat: int, 
 	var teammate_may_beat: bool = i_am_defender and cur.seat == banker_seat and plays.size() <= 2 \
 		and _unseen_can_beat(winner_combo, history, plays, hand, trump)
 
-	# 1) 有同牌型 → 必须跟：队友领先出最小；否则能赢用最小，赢不了出最小
+	# 1) 有同牌型 → 必须跟：队友赢轮且庄家尚未出手、副牌轮握门内绝对顶张（A/2）
+	#   → 直接压上（否认庄家同点复本，见 _teammate_cover_option）；
+	#   其余队友领先出最小（不拆台）；否则能赢用最小，赢不了出最小
 	if FollowRule.has_type(hand, s_class, lead.type, trump):
 		var options := list_type_options(hand, s_class, lead.type, trump)
 		options.sort_custom(_option_power_asc)
 		if winner_is_teammate:
+			var banker_played := false
+			for p in plays:
+				if p.seat == banker_seat:
+					banker_played = true
+					break
+			if not banker_played and s_class != TrumpInfo.CLASS_TRUMP:
+				var cover := _teammate_cover_option(options, beat_power)
+				if not cover.is_empty():
+					return cover.cards
 			return options[0].cards
 		for opt in options:
 			if opt.power > beat_power:
@@ -556,6 +569,22 @@ static func list_type_options(cards: Array, suit_class: int, type: int, trump: T
 			for t in FollowRule.list_tractors(cards, suit_class, trump):
 				options.append({cards = t, power = Combo.power(Combo.detect(t, trump), trump)})
 	return options
+
+
+## 队友赢轮的顶张压制（副牌轮）：同型跟牌选项里能严格压过当前牌、且含门内绝对
+## 顶张 A 的最小选项（副牌无 2——所有 2 皆常主归主牌类，3.2/3.3）——同点数后出
+## 不压前出，先出 A 即否认庄家手里的另一复本，庄家要夺轮只能动主牌杀（耗其主控）。
+## K 级不算（会再被庄家 A 压），压不过当前牌（如队友已领同点 A）也不压（白扔）。
+## options 须已按牌力升序；按牌面 rank 判顶（拖拉机 power 是另一量纲，不可与
+## RANK_A 直接比）。无候选返回空字典。
+static func _teammate_cover_option(options: Array, beat_power: int) -> Dictionary:
+	for opt in options:
+		if opt.power <= beat_power:
+			continue
+		for c in opt.cards:
+			if c.rank >= Card.RANK_A:
+				return opt
+	return {}
 
 
 ## 打尽出牌：类牌不足张数 → 全出 + 补最差牌；多于张数 → 强制对子优先 + 最小牌
