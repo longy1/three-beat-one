@@ -43,8 +43,8 @@ func _initialize() -> void:
 
 func _run_batch() -> Dictionary:
 	var eng := GameEngine.new()
-	var rec := {n = 0, wins = 0, level = 0.0, capt = 0.0, gain = 0.0, koudi = 0, outcome = {},
-		av_n = 0, av_wins = 0}
+	var rec := {n = 0, wins = 0, level = 0.0, capt = 0.0, koudi = 0, outcome = {},
+		av_n = 0, av_wins = 0, value = {}, win_level = 0, lose_level = 0}
 	for seed in range(1, GAMES_PER_VARIANT + 1):
 		eng.start_session(seed)
 		AiPolicy.rng.seed = seed * 1000003 + 41  # 叫分随机流按局固定（变体间一致）
@@ -70,11 +70,17 @@ func _run_batch() -> Dictionary:
 			continue
 		var r: Dictionary = eng.last_game_result
 		rec.n += 1
+		# 闲家侧单局收益（规则 10，B=1）：庄家胜 L 级各付 B×L（输掉的级数），
+		# 庄家负 L 级各收 B×L —— 胜率 × 级数深度构成综合期望
+		var v: int = (-1 if r.banker_won else 1) * int(r.level)
+		rec.value[seed] = v
 		if r.banker_won:
 			rec.wins += 1
+			rec.win_level += r.level
+		else:
+			rec.lose_level += r.level
 		rec.level += r.level
 		rec.capt += r.captured_total
-		rec.gain += r.payments[eng.banker_seat]
 		if r.koudi_points > 0:
 			rec.koudi += 1
 		rec.outcome[seed] = 1 if r.banker_won else 0
@@ -92,7 +98,7 @@ func _run_batch() -> Dictionary:
 
 
 func _print_report(results: Dictionary) -> void:
-	print("===MC_PLAY n/variant=%d===" % GAMES_PER_VARIANT)
+	print("===MC_PLAY n/variant=%d（综合期望口径：闲家侧单局收益 ±B×级数，B=1）===" % GAMES_PER_VARIANT)
 	var base_name: String = VARIANTS[0].name
 	var base: Dictionary = results[base_name]
 	for v in VARIANTS:
@@ -102,26 +108,46 @@ func _print_report(results: Dictionary) -> void:
 			continue
 		var p := float(rec.wins) / n
 		var se := sqrt(p * (1.0 - p) / n)
-		var line := "V=%-18s n=%-4d 庄胜=%.2f%%±%.2f 平均级=%.2f 庄捉=%.1f 抠底=%.1f%% 庄收益=%.2f" % [
-			v.name, n, 100.0 * p, 100.0 * se, rec.level / n, rec.capt / n,
-			100.0 * float(rec.koudi) / n, rec.gain / n]
+		var ev := 0.0
+		for seed in rec.value:
+			ev += rec.value[seed]
+		ev /= n
+		var line := "V=%-18s n=%-4d 庄胜=%.2f%%±%.2f 闲家期望=%+.3f（输局均级 %.2f / 胜局均级 %.2f）庄捉=%.1f 抠底=%.1f%%" % [
+			v.name, n, 100.0 * p, 100.0 * se, ev,
+			float(rec.win_level) / maxf(1.0, rec.wins),
+			float(rec.lose_level) / maxf(1.0, n - rec.wins),
+			rec.capt / n, 100.0 * float(rec.koudi) / n]
 		if int(rec.av_n) > 0:
 			line += " | 曾全员无主局: %d（庄胜 %.1f%%）" % [int(rec.av_n),
 				100.0 * float(rec.av_wins) / int(rec.av_n)]
-		if v.name != base_name:
-			var same := 0
-			var up := 0    # 本变体庄胜、基准庄负（对庄家更有利）
-			var down := 0  # 本变体庄负、基准庄胜（对庄家更不利）
-			for seed in rec.outcome:
-				var a: int = rec.outcome[seed]
-				var b: int = base.outcome.get(seed, -1)
-				if a == b:
-					same += 1
-				elif a == 1:
-					up += 1
-				else:
-					down += 1
-			line += " | 配对: 分歧=%d(胜多%d/负多%d) 净胜差=%+d" % [up + down, up, down,
-				int(rec.wins) - int(base.wins)]
 		print(line)
+		if v.name != base_name:
+			# 配对综合期望差：逐种子（闲家收益变体 − 基准），均值 ± 配对 SE
+			var diffs: Array = []
+			var sum := 0.0
+			for seed in rec.value:
+				if base.value.has(seed):
+					var d: float = float(rec.value[seed]) - float(base.value[seed])
+					diffs.append(d)
+					sum += d
+			if not diffs.is_empty():
+				var m := sum / diffs.size()
+				var varian := 0.0
+				for d in diffs:
+					varian += (d - m) * (d - m)
+				varian /= maxf(1.0, diffs.size() - 1)
+				var dse := sqrt(varian / diffs.size())
+				var extra := "    配对期望差=%+.4f±%.4f (z=%.1f)" % [m, dse, m / maxf(0.0001, dse)]
+				var up := 0
+				var down := 0
+				for seed in rec.outcome:
+					var a: int = rec.outcome[seed]
+					var b: int = base.outcome.get(seed, -1)
+					if a != b:
+						if a == 1:
+							up += 1
+						else:
+							down += 1
+				extra += " 局数分歧=%d(庄胜多%d/庄负多%d)" % [up + down, up, down]
+				print(extra)
 	print("===END===")
