@@ -3,7 +3,7 @@ extends RefCounted
 ## 出牌历史面板：点击【历史】打开，居中弹层以十字形展示
 ## 一轮四家出牌（与牌桌出牌摆位同构、窗口更小，赢家 ✓ 金标）。
 ## 中央下方 【<<】【<】【>】【>>】 翻第一页/上一页/下一页/最后一轮；
-## 右上角 ✕ 或点击窗口外（全屏微暗遮罩）关闭。
+## 右上角 × 或点击窗口外（全屏微暗遮罩）关闭。
 ## 打开期间新轮次结算由控制器经 refresh() 状态驱动收敛页码（非定时轮询）。
 ## 数据由控制器注入（open/refresh），组件不持有引擎引用。
 
@@ -91,8 +91,8 @@ func setup(root: Control) -> void:
 	header.add_child(title)
 	close_button = Button.new()
 	close_button.name = "CloseButton"
-	close_button.text = "✕"
-	close_button.add_theme_font_size_override("font_size", 14)
+	close_button.text = "×"  ## 关闭叉用 ×（U+00D7）：源字体无 ✕ dingbat 字形（Web 端会豆腐）
+	close_button.add_theme_font_size_override("font_size", 16)
 	close_button.custom_minimum_size = Vector2(26, 26)
 	close_button.focus_mode = Control.FOCUS_NONE
 	close_button.pressed.connect(close)
@@ -128,7 +128,7 @@ func open(trick_history: Array, seat_names: Array) -> void:
 	popup.visible = true
 
 
-## 关闭（✕ / 点击窗口外）
+## 关闭（× / 点击窗口外）
 func close() -> void:
 	popup.visible = false
 	backdrop.visible = false

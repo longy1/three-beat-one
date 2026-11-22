@@ -1,18 +1,18 @@
 class_name MobileMorePanel
 extends PanelContainer
 ## 手机版「更多」面板（☰ 打开）：局数、四家累计、手牌统计、设置/主菜单入口。
-## 居中弹层（全屏遮罩 + 面板，ScoresDialog/SettingsDialog 口径；点窗外/✕ 关闭）。
+## 居中弹层（全屏遮罩 + 面板，ScoresDialog/SettingsDialog 口径；点窗外/× 关闭）。
 ## 仅移动分支使用；状态驱动——打开期间由控制器 _refresh 喂（update_stats/set_state）。
 
 signal settings_pressed
 signal menu_pressed
-signal closed  ## 面板已关闭（点窗外/✕；控制器清引用）
+signal closed  ## 面板已关闭（点窗外/×；控制器清引用）
 
 var _round_label: Label
 var _cumulative_label: Label
 var _stats_main: Label
 var _stats_grid: GridContainer
-var _close_btn: Button  ## ✕ 关闭按钮（测试断言用）
+var _close_btn: Button  ## × 关闭按钮（测试断言用）
 
 
 ## 构建遮罩 + 居中面板并挂到 parent（控制器随后喂数据）；callers 接两个入口信号
@@ -69,9 +69,9 @@ func _build(on_settings: Callable, on_menu: Callable) -> void:
 	title.add_theme_color_override("font_color", Color(1, 0.9, 0.4))
 	title_row.add_child(title)
 	var close_btn := Button.new()
-	close_btn.text = "✕"
+	close_btn.text = "×"  ## 关闭叉用 ×（U+00D7）：源字体无 ✕ dingbat 字形（Web 端会豆腐）
 	close_btn.custom_minimum_size = Vector2(40, 32)
-	close_btn.add_theme_font_size_override("font_size", 15)
+	close_btn.add_theme_font_size_override("font_size", 18)
 	UiStyle.pad_button(close_btn)
 	close_btn.pressed.connect(func(): close())
 	title_row.add_child(close_btn)

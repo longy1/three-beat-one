@@ -9,7 +9,7 @@ extends UiTestBase
 ## - 捉分一致性：信息栏显示与引擎 captured_points 逐步一致
 ## - 座位悬停历史弹层路径整体移除：悬停座位不再弹出任何面板
 ## - 出牌历史面板：十字摆位一轮四家出牌、翻轮次四按钮
-##   边界禁用、✕/点击窗口外关闭、打开期间轮次增长就地收敛
+##   边界禁用、×/点击窗口外关闭、打开期间轮次增长就地收敛
 ## - 底牌浮层不遮挡弹层：底牌 z=1 只比桌面高一层，历史/牌堆弹层 z=10
 
 
@@ -469,7 +469,7 @@ func test_play_bar_hidden_during_settle_pause(test) -> void:
 
 ## 历史按钮打开出牌历史面板：
 ## 默认最后一轮；【<<】【<】【>】【>>】翻第一页/上一页/下一页/最后一轮；
-## ✕ 或点击窗口外（遮罩）关闭
+## × 或点击窗口外（遮罩）关闭
 func test_history_chip_opens_panel_nav_and_close(test) -> void:
 	var table = await _spawn_table()
 	var eng: GameEngine = table.engine
@@ -538,9 +538,9 @@ func test_history_chip_opens_panel_nav_and_close(test) -> void:
 	test.check(panel._btn_next.disabled and panel._btn_last.disabled, "末页：> >> 禁用")
 	panel._btn_last.pressed.emit()
 	test.eq(panel.page_label.text, "第 2 / 2 轮", ">> 最后一轮")
-	# ✕ 关闭 → 重新打开 → 点击窗口外（遮罩左键）关闭
+	# × 关闭 → 重新打开 → 点击窗口外（遮罩左键）关闭
 	panel.close_button.pressed.emit()
-	test.check(not panel.is_open(), "✕ 关闭面板")
+	test.check(not panel.is_open(), "× 关闭面板")
 	chip.pressed.emit()
 	test.check(panel.is_open(), "重新打开")
 	var evt := InputEventMouseButton.new()
@@ -1092,7 +1092,7 @@ func test_mobile_mode_switch_midgame(test) -> void:
 	await _release_table(table)
 
 
-## 手机「更多」面板：☰ 打开即喂当前状态（局数/累计/手牌统计），✕/点窗外/再点 ☰
+## 手机「更多」面板：☰ 打开即喂当前状态（局数/累计/手牌统计），×/点窗外/再点 ☰
 ## 三种关闭方式，设置入口开设置弹层；顶栏局况/捉分分派与主牌槽语义同信息栏
 func test_mobile_more_panel(test) -> void:
 	var tree: SceneTree = Engine.get_main_loop()
@@ -1116,7 +1116,7 @@ func test_mobile_more_panel(test) -> void:
 	bar.more_pressed.emit()
 	await tree.process_frame
 	test.check(table._info.more_panel() == null, "再点 ☰ 关闭（toggle 语义）")
-	# ✕ 按钮关闭 → 再开
+	# × 按钮关闭 → 再开
 	bar.more_pressed.emit()
 	await tree.process_frame
 	panel = table._info.more_panel()
@@ -1124,7 +1124,7 @@ func test_mobile_more_panel(test) -> void:
 	test.eq(panel._stats_grid.columns, 3, "点数统计三列排布（面板紧凑）")
 	panel._close_btn.pressed.emit()
 	await tree.process_frame
-	test.check(table._info.more_panel() == null, "✕ 按钮关闭")
+	test.check(table._info.more_panel() == null, "× 按钮关闭")
 	# 设置入口：开设置弹层（与桌面同口径），清理后继续
 	bar.more_pressed.emit()
 	await tree.process_frame

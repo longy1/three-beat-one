@@ -13,7 +13,7 @@
 |---|---|
 | 引擎 | Godot 4.7.2（gl_compatibility 渲染，兼容桌面/移动/Web） |
 | 语言 | GDScript |
-| 字体 | Noto Sans SC 子集（OFL，`font/`；文案变更后 `tool/subset_font.py` 重生成） |
+| 字体 | Noto Sans SC 子集（OFL，`font/`，~1.9MB，字集含 GB2312 全集保障昵称渲染；文案变更后 `tool/subset_font.py` 重生成） |
 | 规则引擎 | `core/` 纯逻辑类（零 Node/场景/时序/IO 依赖，test_architecture.gd 机器守护），单机与联机服务端共用 |
 
 ## 目录结构

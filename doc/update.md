@@ -8,6 +8,28 @@
 
 ## 2026-11-22
 
+- **界面关闭叉与中文昵称「乱码」根治 + 字体子集统一字符规则**
+  （`tool/subset_font.py`、`script/table/mobile/more_panel.gd`、`trick_history_panel.gd`、
+  `test/test_ui.gd`、`font/NotoSansSC-Regular.subset.otf`；用户报告「更多」面板关闭按钮
+  与联机中文名昵称显示为乱码，问编码是否有统一 unicode 规则）：
+  - 根因排查：**都不是编码问题，是字体子集缺字形**——①子集语料扫描模式只覆盖两层
+    目录（`script/*.gd`、`script/*/*.gd`），深层 `script/table/mobile/`（2026-11-21 新建）
+    从未被扫入；②更根本的是源字体 Noto Sans SC **不含 ✕/✗ 等叉形 dingbat 字形**
+    （仅含 ✓ U+2713 与 × U+00D7），故两处关闭按钮的 ✕ 在 Web 端一直是豆腐块，
+    语料层面无法修复；③中文昵称乱码 = `NetProto.check_nick` 不限字符集而子集
+    只含 UI 语料用字，任意用户输入汉字大概率无字形
+  - 修复：两处关闭按钮字符 ✕ → **×（U+00D7，源字体有字形）**并加大字号（历史 14→16、
+    更多 15→18；测试与注释中的 ✕ 引用同步替换，测试只引用按钮节点不断言文本）；
+    语料扫描改**递归**（`core/**/*.gd`、`script/**/*.gd`、`scene/**/*.tscn|tres`）根治
+    深层目录遗漏
+  - **统一字符规则确立**（doc/coding.md §3）：子集字集 = UI 源码全字符（递归扫描）+
+    ASCII + 全角符号缓冲 + **GB2312 全集**（`gb2312_chars()` 枚举 6763 汉字 + 682 全角
+    符号）——UI 固定文案随源码扫描覆盖、用户输入（昵称）由 GB2312 保障渲染；
+    GB2312 外极生僻字/emoji 仍豆腐（已知约束，昵称校验不拦字符集）；`BUFFER_CHARS`
+    移除无效的 ✕✗ 并注明「界面关闭叉用 ×」
+  - 字体实测：7559 字符 / **1.94MB**（gzip 传输 ~1.7MB；旧 230KB），7560→7559 因移除
+    ✕✗ 缓冲；`--import` 无错误、并行全量 178/178 绿；浏览器验收「更多」面板 × 关闭
+    按钮渲染正常
 - **小牌渲染改「整卡等比缩放」**（`script/table/card_widget.gd`、`trump_reveal.gd`、
   `info_surface.gd`、`test/test_components.gd`、`test/test_ui.gd`；用户报告手机顶栏
   主牌小牌面仍错乱并定夺机制：「缩放应该是等比例直接缩放图片……而不是用小字体

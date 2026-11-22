@@ -127,7 +127,7 @@ func _ready() -> void:
 	_piles = PileViewer.new()
 	_piles.setup(self)
 	_trick_history.setup(self)
-	# 「历史」按钮：点击打开出牌历史面板（十字形一轮四家出牌 + 翻轮次，✕/点窗外关闭）
+	# 「历史」按钮：点击打开出牌历史面板（十字形一轮四家出牌 + 翻轮次，×/点窗外关闭）
 	_piles.history_chip.pressed.connect(func(): _trick_history.open(engine.trick_history, seat_names))
 	_piles.bottom_button.mouse_entered.connect(func():
 		if engine.banker_seat == HUMAN_SEAT:

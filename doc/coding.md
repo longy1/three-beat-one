@@ -63,6 +63,12 @@
 
 **资源与字体**
 - 中文显示依赖打包字体（浏览器无系统回退）：文案新增字符后**必须重跑 `python -I tool/subset_font.py`** 再导出，否则豆腐块。
+- **统一字符规则（2026-11-22 确立）**：子集字集 = UI 源码全字符（`subset_font.py` **递归**扫描
+  core/script/net/scene 任意深度 + project.godot）+ ASCII + 全角符号缓冲 + **GB2312 全集**——
+  UI 固定文案靠源码扫描覆盖，用户输入（联机昵称）靠 GB2312 保障渲染；GB2312 外极生僻字
+  与 emoji 在 Web 端仍会豆腐（已知约束，昵称校验不拦字符集）。**源字体（Noto Sans SC）不含
+  ✕/✗ 等叉形 dingbat 字形**——界面关闭叉一律用 `×`（U+00D7），勿把 ✕ 写进 UI 文案；✓（U+2713）
+  有字形可用。字体 ~1.9MB（gzip 传输 ~1.7MB）。
 - **第二字体：王牌 JOKER 字母用 Roboto Mono 子集**（2026-11-19）：`font/RobotoMono-Regular.subset.ttf` 仅含
   J/O/K/E/R 五字形（1.2KB）——Noto 的比例拉丁字形墨迹中心互有偏差，竖排会错位，等宽同 advance 才能成列
   （♠♥♣♦ 花色符号等宽拉丁字体没有，故角标花色仍走 Noto + 居中对齐）；源字体缓存 `build/_font_src/RobotoMono-Regular.ttf`
