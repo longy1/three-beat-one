@@ -1,13 +1,13 @@
 class_name DealAnimator
 extends RefCounted
 ## 发牌动画（表现层，不阻塞对局逻辑）：开局牌桌中央出现背面牌堆——整副 84 张
-## （[规1]）自中央错位小堆摊开成长条（长方形），逐拍一张一张发牌——每拍约 0.2
-## 秒，牌堆从两端对称减少 4 张厚度（四家各 1 张），自己手牌多一张（在汇聚槽翻
-## 正面，自槽位上方约 70% 牌高处下落 + 淡入入场，各拍错峰起跳即 stagger；按发
-## 牌顺序排成紧凑行），各家座位面板的牌数计数经 on_tick 回调同步逐拍增加（无
-## 飞行牌）；发完牌堆剩底牌 8 张厚度（[规2]）保留在场，至庄家拿到底牌
-## （discard_required）时整体淡出消失（fade_deck，控制器触发；快照恢复无发牌
-## 也无牌堆）。全部到齐后从两边往中间收拢到一张，最后展开到真实牌序布局——
+## （[规1]）叠成一摞（纵向薄排：间隔极小、底边固定），逐拍一张一张发牌——每拍
+## 约 0.2 秒，牌堆从顶端减少 4 张厚度（四家各 1 张，顶边下移），自己手牌多一张
+## （在汇聚槽翻正面，自槽位上方约 70% 牌高处下落 + 淡入入场，各拍错峰起跳即
+## stagger；按发牌顺序排成紧凑行），各家座位面板的牌数计数经 on_tick 回调同步
+## 逐拍增加（无飞行牌）；发完牌堆剩底牌 8 张厚度（[规2]）保留在场，至庄家拿到
+## 底牌（discard_required）时整体淡出消失（fade_deck，控制器触发；快照恢复无发
+## 牌也无牌堆）。全部到齐后从两边往中间收拢到一张，最后展开到真实牌序布局——
 ## 展开前把牌按目标位 x 升序重排容器子节点（途中牌与牌的遮盖关系与排序后一致），
 ## 每张以【相同时长】平移至应处位置（目标位取自 HandArea 已渲染的真实卡牌位——
 ## 控制器先做一次测量渲染并隐藏，动画结束回调里重渲放行；不复制布局数学，
@@ -24,8 +24,9 @@ const COLLAPSE_DUR := 0.4  ## 收拢时长
 const EXPAND_DUR := 0.55   ## 展开时长（各牌同长平移，同时起步同时到位）
 const DECK_TOTAL := 84     ## 牌堆初始厚度 = 整副牌数（[规1]）
 const DECK_KEEP := 8       ## 发完保留的牌堆厚度 = 底牌数（[规2]）
-const DECK_SPREAD := 0.35  ## 开局牌堆自中央错位堆摊成长条的时长
-const DECK_REMOVE_FADE := 0.15  ## 逐拍移除的边张淡出时长（≤ TICK，渐消不闪烁）
+const DECK_STEP_MIN := 2.0 ## 摞内相邻张的纵向错位下限（px；间隔非常小的一摞）
+const DECK_STEP_MAX := 3.0 ## 摞内相邻张的纵向错位上限（随屏高自适应取值）
+const DECK_REMOVE_FADE := 0.15  ## 逐拍移除的顶张淡出时长（≤ TICK，渐消不闪烁）
 const DECK_FADE := 0.4     ## 拿到底牌时余牌堆整体淡出时长
 
 var speed := 1.0  ## 时长缩放（>1 加速；UI 测试与 smoke 用）
@@ -63,33 +64,26 @@ func play(root: Control, hand_area: HandArea, my_hand: Array,
 		tries += 1
 	if not _guard():
 		return
-	# 中央牌堆：整副 84 张背面自中央错位小堆摊开成长条（长方形，步距随屏宽自适应），
-	# 逐拍随发牌从两端对称减少，发完剩底牌 8 张厚度保留到 fade_deck（拿到底牌）。
+	# 中央牌堆：整副 84 张背面叠成一摞（纵向薄排：相邻张纵向错位 2~3px、底边固定、
+	# x 居中对齐；0 号在最底、83 号在顶端后绘盖前张），逐拍随发牌从顶端减少，
+	# 发完剩底牌 8 张厚度保留到 fade_deck（拿到底牌）。
 	# z 保持默认 0：凭树序（后于场景节点加入）只比桌面高一层，低于一切后加弹层
 	# （叫主点数面板/底牌面板/历史牌堆弹层等）——层级抬高会遮挡叫主按钮（用户报告）
 	_deck_stack = Control.new()
 	_deck_stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_deck_stack)
 	var deck_center: Vector2 = UiStyle.table_center(root) * root.size
-	var deck_step := clampf(root.size.x * 0.72 / float(DECK_TOTAL - 1), 6.0, 14.0)
+	var deck_step := clampf(root.size.y * 0.4 / float(DECK_TOTAL), DECK_STEP_MIN, DECK_STEP_MAX)
+	var bottom_center_y: float = deck_center.y + (DECK_TOTAL - 1) * deck_step / 2.0
 	_deck_backs.clear()
 	_deck_thickness = DECK_TOTAL
 	for i in DECK_TOTAL:
 		var back := CardWidget.create(null, false, true)
 		back.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var strip_pos := Vector2(
-			deck_center.x - (DECK_TOTAL - 1) * deck_step / 2.0 + i * deck_step - back.size.x / 2.0,
-			deck_center.y - back.size.y / 2.0)
-		# 起始：中央错位小堆（沿用旧牌叠的错位语汇，摊开动画的起点）
-		back.position = deck_center - back.size / 2.0 + Vector2(i * 2.0, -i * 2.0)
+		back.position = Vector2(deck_center.x - back.size.x / 2.0,
+			bottom_center_y - i * deck_step - back.size.y / 2.0)
 		_deck_stack.add_child(back)
 		_deck_backs.append(back)
-		var spread := back.create_tween()
-		spread.tween_property(back, "position", strip_pos, DECK_SPREAD / speed) \
-			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	await tree.create_timer(DECK_SPREAD / speed).timeout
-	if not _guard():
-		return
 	# 我方汇聚槽（提前算好：发牌顺序紧凑行，居中于手牌区）与预建正面牌（隐藏待落位）。
 	# 卡尺寸/步距随 HandArea（手机分支 96×134、步距 40·12）；行基线 y 与真实手牌行
 	# 同步（取测量位任一牌的全局中心 y——同排固定基线）
@@ -132,8 +126,8 @@ func play(root: Control, hand_area: HandArea, my_hand: Array,
 		_enter_card(root, _clump[i], _clump_slots[i], card_size)
 		if on_tick.is_valid():
 			on_tick.call(i + 1)
-		# 牌堆厚度随发牌减少：每拍四家各 1 张（共 4 张厚度），从两端对称收缩保持居中；
-		# 发完剩 DECK_KEEP（底牌 8 张）保留到 fade_deck（庄家拿到底牌时淡出）
+		# 牌堆厚度随发牌减少：每拍四家各 1 张（共 4 张厚度），只从顶端移除（底边
+		# 固定、顶边下移）；发完剩 DECK_KEEP（底牌 8 张）保留到 fade_deck
 		var target: int = DECK_TOTAL - int(round(
 			float(DECK_TOTAL - DECK_KEEP) * (i + 1) / float(n)))
 		_shrink_deck_to(target)
@@ -251,17 +245,15 @@ func _clump_target(positions: Dictionary, card: Card, idx: int) -> Vector2:
 	return Vector2(rect.position.x + 36 + idx * _hand_area.spacing_max, y)
 
 
-## 牌堆收缩到目标厚度：从两端对称移除（strip 本就对称，剩余天然居中），
-## 移除的边张快速淡出（厚度感渐消不闪烁）
+## 牌堆收缩到目标厚度：只从顶端移除（pop_back = 最顶张），底边固定不动——
+## 顶边随发牌逐拍下移，移除的顶张快速淡出（厚度感渐消不闪烁）
 func _shrink_deck_to(target: int) -> void:
-	while _deck_thickness > target and _deck_backs.size() >= 2:
-		var left: CardWidget = _deck_backs.pop_front()
-		var right: CardWidget = _deck_backs.pop_back()
-		_deck_thickness -= 2
-		for w: CardWidget in [left, right]:
-			var tw := w.create_tween()  # 绑定被移除控件：随其释放自动终止
-			tw.tween_property(w, "modulate:a", 0.0, DECK_REMOVE_FADE / speed)
-			tw.tween_callback(w.queue_free)
+	while _deck_thickness > target and not _deck_backs.is_empty():
+		var w: CardWidget = _deck_backs.pop_back()
+		_deck_thickness -= 1
+		var tw := w.create_tween()  # 绑定被移除控件：随其释放自动终止
+		tw.tween_property(w, "modulate:a", 0.0, DECK_REMOVE_FADE / speed)
+		tw.tween_callback(w.queue_free)
 
 
 ## 庄家拿到底牌（discard_required）：中央余牌堆（底牌 8 张厚度）淡出消失。
