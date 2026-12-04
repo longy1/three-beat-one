@@ -8,8 +8,8 @@ extends TestBase
 func test_choose_bid_levels(test) -> void:
 	AiPolicy.rng.seed = 2026
 	# 极强牌（四王 + ♠2 对 + ♥A 对 + ♣K 对，strength=107 → 校准桶 [65,∞)）。
-	# 缩水手牌（10 张）假想定主 {♠, R=2}：主牌仅 6 张、扫荡概率 ≈0.45 → 上探档仅 165，
-	# 155 起即被 EV 门挡住（满编 19 张的扫荡上探见 test_sweep_bid_cap）
+	# 缩水手牌（10 张）假想定主 {♠, R=2}：主牌仅 6 张、扫荡概率 ≈0.45 → 不及上探
+	# 门槛 0.92，上限档仅 EV argmax 的 135（满编 19 张的扫荡上探见 test_sweep_bid_cap）
 	var strong: Array = [
 		C(Card.Suit.JOKER, Card.RANK_BIG_JOKER, 0), C(Card.Suit.JOKER, Card.RANK_BIG_JOKER, 1),
 		C(Card.Suit.JOKER, Card.RANK_SMALL_JOKER, 0), C(Card.Suit.JOKER, Card.RANK_SMALL_JOKER, 1),
@@ -120,15 +120,15 @@ func test_sweep_prob_monotonic(test) -> void:
 	var strong19: Array = _sweep_strong19()
 	var thin: Array = _sweep_thin()
 	var p0: float = AiPolicy.sweep_prob(strong19)
-	test.check(p0 >= AiBidding.SWEEP_EXTREME_P, "四王长主手达极端扫荡档（探 200 前提，实测 %.2f）" % p0)
+	test.check(p0 >= 0.92, "四王长主手达 165 上探档（探 200 需 ≥0.985，实测 %.2f 略欠）" % p0)
 	test.check(AiPolicy.sweep_prob(thin) < AiBidding.SWEEP_GATE_P, "散配强牌（主牌仅 7 张）不及特批门槛")
 	test.check(AiPolicy.sweep_prob(strong19, [150]) < p0, "对手加叫 150 → 概率下调")
 	test.check(AiPolicy.sweep_prob(strong19, [180]) < AiPolicy.sweep_prob(strong19, [150]), "加叫 180 继续下调")
 	test.check(AiPolicy.sweep_prob(strong19, [200]) < AiPolicy.sweep_prob(strong19, [180]), "加叫 200 压得最低")
 
 
-## 扫荡概率 → 愿叫上限上探 + 对手加叫证据压回（探 200 与放宽参与为用户定夺）：
-## 扫荡概率高的手逐级跟叫——满编四王手跟至封顶 200
+## 扫荡概率 → 愿叫上限上探 + 对手加叫证据压回（门槛与特批为用户定夺）：
+## 上探门槛收紧后仅极强主牌手逐级跟叫，满灌长主手（P≈1.0）仍可探顶 200
 func test_sweep_bid_cap_follows_prob(test) -> void:
 	AiPolicy.rng.seed = 2026
 	var strong19: Array = _sweep_strong19()
@@ -140,12 +140,14 @@ func test_sweep_bid_cap_follows_prob(test) -> void:
 		{value = 0, passed = false}, {value = 0, passed = false}]
 	test.eq(AiPolicy.choose_bid(strong19, 130), 135, "扫荡手同样 +5 平滑递进（不跳档）")
 	test.eq(AiPolicy.choose_bid(strong19, 165), 170, "扫荡上探：165 档跟叫 170")
-	test.eq(AiPolicy.choose_bid(strong19, 195), 200, "极端扫荡（P≈0.96）探顶 200")
-	# 180 顶档 −0.85 在特批下限内（> −2.0）→ 概率 0.65 特批参与 → 跟 180
-	test.eq(AiPolicy.choose_bid(strong19, 175, 0, ev200), 180,
-		"对手已叫 200 → 概率 0.65、EV −0.85 在特批下限内 → 跟 180")
+	test.eq(AiPolicy.choose_bid(strong19, 195), GameEngine.BID_PASS,
+		"极端档收紧（P≈0.96 < 0.985）→ 195 起放弃")
+	# 对手已叫 200：证据斜率 0.06 压低概率至特批门槛（0.7）之下 → 放弃
+	test.eq(AiPolicy.choose_bid(strong19, 175, 0, ev200), GameEngine.BID_PASS,
+		"对手已叫 200 → 证据压制 + 特批门槛收紧 → 放弃")
 	test.eq(AiPolicy.choose_bid(strong19, 195, 0, ev200), GameEngine.BID_PASS, "对手已叫 200 → 195 档及时收手")
-	test.eq(AiPolicy.choose_bid(loaded, 195, 0, ev200), 200, "满灌长主手（主牌 14 张）对加叫 200 免疫仍探顶")
+	test.eq(AiPolicy.choose_bid(loaded, 195, 0, ev200), GameEngine.BID_PASS,
+		"满灌长主手（主牌 14 张）对 200 加叫证据亦被压至特批门槛之下 → 放弃")
 	test.eq(AiPolicy.choose_bid(thin, 165), GameEngine.BID_PASS, "强而主薄（P≈0.38）不上探 → 165 仍放弃")
 	test.eq(AiPolicy.choose_bid(mid_long, 130), 135, "长主无王牌（EV −1.38 弱负）扫荡特批参与")
 	test.eq(AiPolicy.choose_bid(long_suit, 195), 200, "长套无王但结构极强（P=1.0）极端探顶")
