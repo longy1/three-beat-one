@@ -332,8 +332,8 @@ build/    导出产物（不入库；_font_src/ 为字体源本地缓存；导�
   底牌入手复用同款入场（`DealAnimator.play_cards_entry`：人类庄家 discard_required 整排
   重渲即其余手牌瞬时归最终布局，底牌 8 张真实控件隐藏后自测量位错峰飞入，动画牌同预选
   态零跳变；期间复用 `_deal_active` 挂起 `_render_hand`，结束回调重渲收敛——期间提交/
-  重渲一并落引擎权威态；`HandArea.set_cards_visible` 按牌显隐新 API）；出牌上滑离手
-  （提交合法后幽灵牌自 `HandArea.capture_rects` 提交前快照位上滑 25% 牌高 + 淡出
-  SLIDE_DUR 0.15s，联机乐观播放，`_spawn_play_slide_out` 幽灵牌挂控制器层不受重渲影响）；
+  重渲一并落引擎权威态；`HandArea.set_cards_visible` 按牌显隐新 API）；选中上浮改
+  0.12s 短促缓动（`HandArea._animate_lift`，用户定夺「上提过程要动画不要瞬移」——
+  误实现的出牌幽灵牌淡出整体撤除；快速连点先杀旧 tween 自当前高度续动）；
   test_mobile_play_interaction_flow 手牌计数补等 `_deal_active` 清零；窗口化抓帧工具
-  （临时脚本不入库）逐帧验收：入场 0→14 帧覆盖下落淡入全程、离手帧幽灵牌与出牌区同现
+  （临时脚本不入库）逐帧验收：入场 0→14 帧覆盖下落淡入全程

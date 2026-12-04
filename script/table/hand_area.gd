@@ -14,6 +14,7 @@ signal play_requested                 ## 出牌模式下右键/两指直接提�
 
 
 const SELECT_LIFT_RATIO := 0.2  ## 选中牌上浮 = 牌高 20%（[码4] 手牌交互）
+const LIFT_DUR := 0.12          ## 选中上浮/落下缓动时长（短促手感；快速连点从当前高度续动）
 const HAND_BASE_Y := 16.0       ## 手牌基准 y（虚线框 frame_y 6 + 内边距 10）
 const LAYOUT_PAD := 10.0        ## 框内左右留空
 const LAYOUT_GAP := 16.0        ## 主副框间距
@@ -43,6 +44,7 @@ var select_mode := ""   # "" | "discard" | "play"；空串时交互关闭
 var selected: Array = []  # Array[Card]，选中的手牌（引用来自最近一次 render 的手牌）
 
 var _widgets := {}            # Card → CardWidget（精准刷新，避免整排重建闪烁）
+var _lift_tweens := {}        # CardWidget → Tween（上浮/落下缓动进行中；重渲清空）
 var _frames: Array = []       # DashedRoundedFrame 引用（发牌动画期间整体隐藏，见 set_frames_visible）
 var _drag_selecting := false  # 左键按住滑动批量选择中
 var _drag_target := false     # 本次拖选的目标态（首张牌的新态），滑过的牌对齐到该态
@@ -105,6 +107,7 @@ func _do_render(hand: Array, trump: TrumpInfo) -> void:
 	for child in get_children():
 		child.queue_free()
 	_widgets.clear()
+	_lift_tweens.clear()
 	_frames.clear()
 	_drag_selecting = false
 	var trump_cards: Array = []
@@ -306,17 +309,6 @@ func set_cards_visible(cards: Array, v: bool) -> void:
 			widget.modulate.a = 1.0 if v else 0.0
 
 
-## 打出牌的控件位快照（Card → 全局 Rect）：出牌上滑离手动画的幽灵牌来源。
-## 须在状态变更前调用（提交成功后 _refresh 重渲即销毁原控件）
-func capture_rects(cards: Array) -> Dictionary:
-	var out := {}
-	for c in cards:
-		var widget = _widgets.get(c)
-		if widget != null and is_instance_valid(widget) and not widget.is_queued_for_deletion():
-			out[c] = widget.get_global_rect()
-	return out
-
-
 ## 虚线框显隐（发牌动画期间隐藏：汇聚/收拢/展开阶段牌尚未分区排序，框位与牌
 ## 不对齐；动画结束放行真实渲染（排序完成）后再展现）
 func set_frames_visible(v: bool) -> void:
@@ -408,8 +400,7 @@ func _resync_selection_visuals() -> void:
 		var sel: bool = selected.has(card)
 		if widget.selected != sel:
 			widget.set_selected(sel)
-			widget.position.y = hand_base_y \
-				- (hand_card_size.y * SELECT_LIFT_RATIO if sel else 0)
+			_animate_lift(widget, sel)
 
 
 ## 条带命中测试：每张牌只有露出的条带可命中（各框末张整张），返回命中的牌或 null。
@@ -456,10 +447,25 @@ func _toggle_select(card: Card) -> void:
 	selection_changed.emit(selected.size())
 
 
-## 精准更新一张牌的选中视觉（金边 + 上浮 20%），不重建整排手牌
+## 精准更新一张牌的选中视觉（金边即时 + 上浮 20% 走短促缓动），不重建整排手牌
 func _apply_card_visual(card: Card, sel: bool) -> void:
 	var widget: CardWidget = _widgets.get(card)
 	if widget == null:
 		return
 	widget.set_selected(sel)
-	widget.position.y = hand_base_y - (hand_card_size.y * SELECT_LIFT_RATIO if sel else 0)
+	_animate_lift(widget, sel)
+
+
+## 选中上浮/落下的滑动动画（取代瞬移，增强手感）：position:y 由当前高度缓动到
+## 目标位；快速连点先杀旧 tween 再从当前高度续动（正反双向都顺滑）
+func _animate_lift(widget: CardWidget, sel: bool) -> void:
+	var old: Tween = _lift_tweens.get(widget)
+	if old != null and old.is_valid():
+		old.kill()
+	var target_y := hand_base_y - (hand_card_size.y * SELECT_LIFT_RATIO if sel else 0.0)
+	if is_equal_approx(widget.position.y, target_y):
+		return
+	var tw := widget.create_tween()
+	tw.tween_property(widget, "position:y", target_y, LIFT_DUR) \
+		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_lift_tweens[widget] = tw
