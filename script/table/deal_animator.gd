@@ -1,8 +1,9 @@
 class_name DealAnimator
 extends RefCounted
 ## 发牌动画（表现层，不阻塞对局逻辑）：开局牌桌中央出现背面牌叠，逐拍一张一张
-## 发牌——每拍约 0.2 秒，自己手牌多一张（在汇聚槽翻正面现身，按发牌顺序排成
-## 紧凑行），各家座位面板的牌数计数经 on_tick 回调同步逐拍增加（无飞行牌）；
+## 发牌——每拍约 0.2 秒，自己手牌多一张（在汇聚槽翻正面，自槽位上方约 20% 牌高
+## 处下落 + 淡入入场，各拍错峰起跳即 stagger；按发牌顺序排成紧凑行），各家座位
+## 面板的牌数计数经 on_tick 回调同步逐拍增加（无飞行牌）；
 ## 全部到齐后从两边往中间收拢到一张，最后展开到真实牌序布局——展开前把牌按
 ## 目标位 x 升序重排容器子节点（途中牌与牌的遮盖关系与排序后一致），每张以
 ## 【相同时长】平移至应处位置（目标位取自 HandArea 已渲染的真实卡牌位——
@@ -12,7 +13,8 @@ extends RefCounted
 
 
 const TICK := 0.2          ## 发牌节拍：每张约 0.2 秒一张
-const LAND_FADE := 0.08    ## 落位翻正面现身的淡入时长
+const ENTRY_DROP := 0.2    ## 入场起点：汇聚槽位上方 20% 牌高
+const ENTRY_DUR := 0.18    ## 单张入场时长（下落 + 淡入并行；≤ TICK，落定后下一张才起跳）
 const CLUMP_DELAY := 0.25  ## 到齐后收拢前的停顿
 const COLLAPSE_DUR := 0.4  ## 收拢时长
 const EXPAND_DUR := 0.55   ## 展开时长（各牌同长平移，同时起步同时到位）
@@ -86,22 +88,28 @@ func play(root: Control, hand_area: HandArea, my_hand: Array,
 		var w := CardWidget.create_sized(card, true, card_size)
 		w.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		w.modulate.a = 0.0
-		w.position = clump_center - card_size / 2.0 \
-			+ Vector2((i - (n - 1) / 2.0) * gather_spacing, 0)
+		var slot := clump_center + Vector2((i - (n - 1) / 2.0) * gather_spacing, 0)
+		# 入场起点：槽位上方 20% 牌高（发牌拍里下落 + 淡入进场，建牌即隐藏待起跳）
+		w.position = slot - card_size / 2.0 - Vector2(0.0, card_size.y * ENTRY_DROP)
 		_clump_holder.add_child(w)
 		_clump.append(w)
 		_clump_cards.append(card)
-		_clump_slots.append(clump_center + Vector2((i - (n - 1) / 2.0) * gather_spacing, 0))
-	# 逐拍发牌（无飞行牌，用户需求：只保留手牌一张一张变多）：每拍我方牌在汇聚槽
-	# 翻正面现身，各家牌数计数经 on_tick 同步 +1（控制器刷新座位面板张数）
+		_clump_slots.append(slot)
+	# 逐拍发牌（无飞行牌，用户需求：只保留手牌一张一张变多）：每拍我方牌自槽位
+	# 上方下落 + 淡入入场（stagger：各拍错峰起跳，落定后下一张才起跳），各家牌数
+	# 计数经 on_tick 同步 +1（控制器刷新座位面板张数）
 	if on_tick.is_valid():
 		on_tick.call(0)
 	for i in n:
 		if not _guard():
 			return
 		var landed: CardWidget = _clump[i]
-		var fade := root.create_tween()
-		fade.tween_property(landed, "modulate:a", 1.0, LAND_FADE / speed)
+		var entry := root.create_tween()
+		entry.set_parallel(true)
+		entry.tween_property(landed, "position",
+			_clump_slots[i] - card_size / 2.0, ENTRY_DUR / speed) \
+			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		entry.tween_property(landed, "modulate:a", 1.0, ENTRY_DUR / speed)
 		if on_tick.is_valid():
 			on_tick.call(i + 1)
 		if i < n - 1:

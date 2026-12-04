@@ -271,8 +271,10 @@ build/    导出产物（不入库；_font_src/ 为字体源本地缓存；导�
   内框 + 45° 菱形格纹 + 中央徽章，`CardWidget` 移除 back_mark，零素材约束维持）；信息栏主牌
   标识守卫自愈（`_refresh_top_bar` 以 `engine.trump != _last_trump_shown and not
   _trump_reveal.active` 放行——揭主落位回调渲染，飞行被 clear() 打断时 active 复位自愈重渲，
-  根治标识消失）；发牌动画逐拍一张（TICK 0.2s/张，无飞行牌：手牌在汇聚槽逐拍现身，
-  各家面板张数经 on_tick 同步逐拍 +1），展开前按目标位 x 升序重排 z、各牌同长平移
+  根治标识消失）；发牌动画逐拍一张（TICK 0.2s/张，无飞行牌：手牌自汇聚槽上方
+  20% 牌高处下落 + 淡入 stagger 入场——2026-12-04 由原地现身改此口径，
+  ENTRY_DUR 0.18s ≤ TICK 落定后下一张才起跳，各家面板张数经 on_tick 同步逐拍
+  +1），展开前按目标位 x 升序重排 z、各牌同长平移
   （途中遮盖与排序后一致）；
   拍卖表态挂起至排序完成（`_on_auction_required` 动画期仅状态刷新，`_on_deal_done` 按引擎
   当前轮转补跑；下一局/game_start 先置 `_deal_active` 再触发引擎信号）；叫分气泡（含庄家
