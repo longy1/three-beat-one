@@ -297,6 +297,26 @@ func set_widgets_visible(v: bool) -> void:
 			widget.modulate.a = 1.0 if v else 0.0
 
 
+## 指定牌的显隐（底牌入手动画期间只隐藏底牌真实控件，其余手牌保持可见；
+## 动画结束由控制器重渲放行）
+func set_cards_visible(cards: Array, v: bool) -> void:
+	for c in cards:
+		var widget = _widgets.get(c)
+		if widget != null and is_instance_valid(widget):
+			widget.modulate.a = 1.0 if v else 0.0
+
+
+## 打出牌的控件位快照（Card → 全局 Rect）：出牌上滑离手动画的幽灵牌来源。
+## 须在状态变更前调用（提交成功后 _refresh 重渲即销毁原控件）
+func capture_rects(cards: Array) -> Dictionary:
+	var out := {}
+	for c in cards:
+		var widget = _widgets.get(c)
+		if widget != null and is_instance_valid(widget) and not widget.is_queued_for_deletion():
+			out[c] = widget.get_global_rect()
+	return out
+
+
 ## 虚线框显隐（发牌动画期间隐藏：汇聚/收拢/展开阶段牌尚未分区排序，框位与牌
 ## 不对齐；动画结束放行真实渲染（排序完成）后再展现）
 func set_frames_visible(v: bool) -> void:

@@ -327,3 +327,13 @@ build/    导出产物（不入库；_font_src/ 为字体源本地缓存；导�
   容器改 IGNORE）；同日发现 `test_ui_online_table` 既有静默假绿（lambda 按值捕获 +
   `_test_room()` 跨用例取房隐患，记 TODO.md 待根治）。浏览器验收工作流：设置开代打 →
   泵帧看局终 → 点结算按钮，全程零人工决策
+- **牌桌表现层批次四（2026-12-04）**：发牌逐拍入场改 stagger（自汇聚槽上方 70% 牌高
+  下落 + 淡入错峰，`DealAnimator._enter_card` 单一入场机制，用户两轮定夺高度 20%→70%）；
+  底牌入手复用同款入场（`DealAnimator.play_cards_entry`：人类庄家 discard_required 整排
+  重渲即其余手牌瞬时归最终布局，底牌 8 张真实控件隐藏后自测量位错峰飞入，动画牌同预选
+  态零跳变；期间复用 `_deal_active` 挂起 `_render_hand`，结束回调重渲收敛——期间提交/
+  重渲一并落引擎权威态；`HandArea.set_cards_visible` 按牌显隐新 API）；出牌上滑离手
+  （提交合法后幽灵牌自 `HandArea.capture_rects` 提交前快照位上滑 25% 牌高 + 淡出
+  SLIDE_DUR 0.15s，联机乐观播放，`_spawn_play_slide_out` 幽灵牌挂控制器层不受重渲影响）；
+  test_mobile_play_interaction_flow 手牌计数补等 `_deal_active` 清零；窗口化抓帧工具
+  （临时脚本不入库）逐帧验收：入场 0→14 帧覆盖下落淡入全程、离手帧幽灵牌与出牌区同现

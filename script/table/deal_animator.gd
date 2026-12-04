@@ -10,6 +10,7 @@ extends RefCounted
 ## 控制器先做一次测量渲染并隐藏，动画结束回调里重渲放行；不复制布局数学，
 ## 单一事实源仍是 HandArea._do_render [码4]）。
 ## speed 为时长缩放（UI 测试调大以加速）；场景退出/清理时安全早退（[构3.3]）。
+## play_cards_entry 为同款入场的复用入口（底牌入手：给定牌飞入各自测量位）。
 
 
 const TICK := 0.2          ## 发牌节拍：每张约 0.2 秒一张
@@ -103,13 +104,7 @@ func play(root: Control, hand_area: HandArea, my_hand: Array,
 	for i in n:
 		if not _guard():
 			return
-		var landed: CardWidget = _clump[i]
-		var entry := root.create_tween()
-		entry.set_parallel(true)
-		entry.tween_property(landed, "position",
-			_clump_slots[i] - card_size / 2.0, ENTRY_DUR / speed) \
-			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		entry.tween_property(landed, "modulate:a", 1.0, ENTRY_DUR / speed)
+		_enter_card(root, _clump[i], _clump_slots[i], card_size)
 		if on_tick.is_valid():
 			on_tick.call(i + 1)
 		if i < n - 1:
@@ -151,6 +146,68 @@ func play(root: Control, hand_area: HandArea, my_hand: Array,
 	clear()
 	if _on_done.is_valid():
 		_on_done.call()
+
+
+## 给定牌的 stagger 入场（底牌入手，与发牌同款入场机制）：前提 = 控制器已完成
+## 含这些牌的真实渲染（最终位 = HandArea 测量位，其余手牌已在最终位置）并隐藏
+## 其真实控件；这些牌自各自测量位上方 70% 牌高处下落 + 淡入错峰飞入（selected =
+## 入场牌带选中视觉——底牌入手即预选，动画牌同态保证落位零跳变），结束清场并
+## 回调放行（控制器重渲收敛到引擎权威状态）。
+func play_cards_entry(root: Control, hand_area: HandArea, cards: Array,
+		on_done: Callable, selected := false) -> void:
+	clear()
+	_root = root
+	_hand_area = hand_area
+	_on_done = on_done
+	active = true
+	var tree: SceneTree = root.get_tree()
+	var positions: Dictionary = hand_area.card_positions()
+	var tries := 0
+	while positions.is_empty() and tries < 60 and is_instance_valid(root):
+		await tree.process_frame
+		positions = hand_area.card_positions()
+		tries += 1
+	if not _guard():
+		return
+	var card_size: Vector2 = hand_area.hand_card_size
+	_clump_holder = Control.new()
+	_clump_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_clump_holder.z_index = 42
+	root.add_child(_clump_holder)
+	var n := cards.size()
+	for i in n:
+		var card: Card = cards[i]
+		var w := CardWidget.create_sized(card, true, card_size)
+		w.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		w.modulate.a = 0.0
+		if selected:
+			w.set_selected(true)
+		var slot: Vector2 = _clump_target(positions, card, i)
+		w.position = slot - card_size / 2.0 - Vector2(0.0, card_size.y * ENTRY_DROP)
+		_clump_holder.add_child(w)
+		_clump.append(w)
+		_clump_cards.append(card)
+		_clump_slots.append(slot)
+	for i in n:
+		if not _guard():
+			return
+		_enter_card(root, _clump[i], _clump_slots[i], card_size)
+		if i < n - 1:
+			await tree.create_timer(TICK / speed).timeout
+	if not _guard():
+		return
+	clear()
+	if _on_done.is_valid():
+		_on_done.call()
+
+
+## 单张入场（下落 + 淡入并行 tween；发牌与底牌入手共用，错峰由调用方逐拍驱动）
+func _enter_card(root: Control, w: CardWidget, slot: Vector2, card_size: Vector2) -> void:
+	var entry := root.create_tween()
+	entry.set_parallel(true)
+	entry.tween_property(w, "position", slot - card_size / 2.0, ENTRY_DUR / speed) \
+		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	entry.tween_property(w, "modulate:a", 1.0, ENTRY_DUR / speed)
 
 
 ## 展开目标位：按牌对号取测量位（发牌时引擎手牌序 = 动画顺序），缺失时

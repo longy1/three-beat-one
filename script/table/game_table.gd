@@ -19,6 +19,8 @@ const HUMAN_SEAT := 0
 const AI_DELAY := 0.7
 const AI_DISCARD_DELAY := 1.0  ## AI 庄家扣底节奏：关键决策点多停约 1 秒，太快看不清翻底
 const TRICK_PAUSE := 1.5  ## 一轮结算后牌面停留时长；到期主动清空出牌桌
+const SLIDE_DUR := 0.15   ## 出牌离手上滑时长（比 stagger 入场更短，收干脆手感）
+const SLIDE_RISE := 0.25  ## 上滑距离 = 25% 牌高（自选中上浮位继续上行）
 
 const SEAT_NAMES := ["甲（你）", "乙（电脑）", "丙（电脑）", "丁（电脑）"]
 
@@ -270,6 +272,22 @@ func _on_deal_done() -> void:
 		_on_auction_required(engine.auction.turn)
 
 
+## 底牌入手动画（翻底扣底，与发牌同款 stagger 入场）：上面的整排重渲已把其余
+## 手牌瞬时归到含底牌 8 张的最终布局，此处隐藏底牌真实控件，让动画牌自各自
+## 测量位上方 70% 牌高处下落 + 淡入错峰飞入（底牌入手即预选 → 动画牌同选中
+## 态，落位零跳变）；期间复用 _deal_active 挂起 _render_hand，结束回调放行
+## 真实渲染统一收敛（期间若有提交/重渲被挂起，此处一并落到引擎权威状态）
+func _start_kitty_entry() -> void:
+	_deal_active = true
+	hand_area.set_cards_visible(engine.kitty, false)
+	_deal_animator.play_cards_entry(self, hand_area, engine.kitty, _on_kitty_entry_done, true)
+
+
+func _on_kitty_entry_done() -> void:
+	_deal_active = false
+	_render_hand()
+
+
 func _on_menu() -> void:
 	if _online:
 		_net.leave_room()  # 主动退出：本地弹累计分窗 → 确定 → 主菜单（NetClient 统一接管）
@@ -419,6 +437,7 @@ func _on_discard_required(seat: int) -> void:
 		_render_hand()
 		# 底牌 8 张入手即呈选中（拿起）态：方便观察牌面，可直接确认扣回或调整
 		hand_area.select_cards(engine.kitty)
+		_start_kitty_entry()
 	else:
 		action_bar.reset()
 		hint_label.text = "等待 %s 扣底…" % seat_names[seat]
@@ -601,24 +620,57 @@ func _show_play_bar() -> void:
 func _submit_human_play() -> void:
 	if _online:
 		_sent_play = true
+		var hand_rects := hand_area.capture_rects(hand_area.selected.duplicate())
 		_net.send_act(NetProto.KIND_PLAY, {"cards": NetProto.keys_of(hand_area.selected.duplicate())})
+		_spawn_play_slide_out(hand_rects)  # 乐观播离手动画（服务器拒绝经 net_error 重建按钮）
 		# 与单机同理由：出牌后常伴结算停留，期间处理器挂起不重建——立即清掉旧按钮
 		# （合法性由服务器权威判定；拒绝经 net_error 重建出牌按钮）
 		action_bar.reset()
 		return
 	var picked: Array = hand_area.selected.duplicate()
+	var rects := hand_area.capture_rects(picked)  # 提交前捕获控件位（重渲即销毁）
 	var verdict: Dictionary = engine.submit_play(HUMAN_SEAT, picked)
 	if not verdict.legal:
 		_toast(verdict.text)
 		return
 	# 已打出的牌从选中集合移除，其余选择跨轮保留（出完一轮不重置选牌）
 	hand_area.consume_selected(picked)
+	_spawn_play_slide_out(rects)
 	# 立即清掉旧「出牌」按钮：出牌后常伴结算停留（1.5s），期间下一个 *_required
 	# 处理器在 await 挂起、不会同步重建——不清会让旧按钮（还能点！）挂满停留期。
 	# 安全性：人类出牌的下一手必为 AI 或进入结算，处理器重建都发生在挂起恢复之后，
 	# 此处清理不会误删同步重建的新按钮（其余 submit_* 的下一个处理器是同步重建，
 	# 那些仍遵守「submit 不做清理」纪律）。
 	action_bar.reset()
+
+
+## 出牌离手动画（表现层，增强手感）：打出的牌自捕获的控件位短促上滑 + 淡出。
+## 幽灵牌挂在本控制器层（提交后 _refresh 重渲销毁原控件不受影响）；rects 为
+## 提交前 HandArea.capture_rects 的快照，与捕获时的选中上浮态同视觉
+func _spawn_play_slide_out(rects: Dictionary) -> void:
+	if rects.is_empty():
+		return
+	var holder := Control.new()
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(holder)
+	var first_tw: Tween = null
+	for card in rects:
+		var rect: Rect2 = rects[card]
+		var ghost := CardWidget.create_sized(card, true, rect.size)
+		ghost.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ghost.set_selected(true)  # 与捕获时（选中上浮态）视觉一致
+		ghost.position = rect.position
+		holder.add_child(ghost)
+		var tw := create_tween()
+		tw.set_parallel(true)
+		tw.tween_property(ghost, "position:y",
+			rect.position.y - rect.size.y * SLIDE_RISE, SLIDE_DUR) \
+			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		tw.tween_property(ghost, "modulate:a", 0.0, SLIDE_DUR)
+		if first_tw == null:
+			first_tw = tw
+	if first_tw != null:
+		first_tw.finished.connect(holder.queue_free)
 
 
 ## 手牌选择数变化：扣底按钮计数联动

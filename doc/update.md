@@ -18,6 +18,20 @@
     不读变为入场落点对号依据
   - 收拢/展开及后续流程不变；浏览器连拍验收逐帧可见半透明 + 高于行基线的
     入场中间帧，发牌结束后整屏布局正常
+- **底牌入手 stagger 入场 + 出牌上滑离手**
+  （`script/table/deal_animator.gd`、`script/table/hand_area.gd`、
+  `script/table/game_table.gd`；用户需求「底牌入手动画用相同方式，其余手牌
+  先瞬间归最终位，8 张底牌同款进入」「出牌用更短动画上滑出去增强手感」）：
+  - 入场机制抽单张 `_enter_card`（发牌/底牌共用单一事实源）；新增
+    `DealAnimator.play_cards_entry`：控制器整排重渲后底牌真实控件隐藏
+    （`HandArea.set_cards_visible`），8 张自测量位上方 70% 牌高错峰飞入，
+    动画牌同预选态零跳变；期间复用 `_deal_active` 挂起 `_render_hand`，
+    结束回调重渲收敛
+  - 出牌离手：`HandArea.capture_rects` 提交前快照控件位，提交合法后幽灵牌
+    上滑 25% 牌高 + 淡出（SLIDE_DUR 0.15s 比入场更短）；联机乐观播放
+  - test_mobile_play_interaction_flow 手牌计数补等 `_deal_active` 清零
+    （渲染挂起点复用所致的时序适配）；窗口化抓帧工具逐帧验收两段动画
+    （24 帧：入场 0→14 帧覆盖下落淡入全程、离手帧幽灵牌上滑与出牌区同现）
 
 ## 2026-11-23
 

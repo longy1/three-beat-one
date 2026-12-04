@@ -1303,6 +1303,11 @@ func test_mobile_play_interaction_flow(test) -> void:
 		var expect: Vector2 = MobileLayout.TRICK_ANCHORS[0] * table.trick_area.size
 		test.check(absf(row.position.y + row.size.y / 2.0 - expect.y) < 140.0,
 			"出牌落位在手机锚点带（十字居中）")
+	# 底牌入手 stagger 动画结束（复用 _deal_active 挂起点）+ 放行重渲后再数手牌
+	deadline = Time.get_ticks_msec() + 8000
+	while table._deal_active and Time.get_ticks_msec() < deadline:
+		await tree.process_frame
+	await tree.process_frame
 	# 手牌按手机尺寸重渲（扣 8 出 1 → 18 张）
 	var widgets := 0
 	for c in table.hand_area.get_children():
