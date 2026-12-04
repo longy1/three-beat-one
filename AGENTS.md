@@ -351,6 +351,8 @@ build/    导出产物（不入库；_font_src/ 为字体源本地缓存；导�
   牌堆由 3 张示意背面改整副 84 张（[规1]）——开局摊开成长条（步距随屏宽、居中对称），
   逐拍两端对称减 4 张厚度（四家各 1 张，边张快速淡出），发完保留 8 张厚度（[规2]）至
   discard_required（任意庄家）控制器触发 `DealAnimator.fade_deck()` 0.4s 整体淡出；
+  牌堆 z 默认 0 凭树序只比桌面高一层（层级抬高遮挡叫主按钮——用户报告修正，
+  test_trump_rank_picker_shows_all_ranks 断言树序低于面板）；
   发牌结束 `_finish_play` 区别于 `clear()`（不清牌堆，`_root` 保留）；快照恢复无牌堆
   （fade_deck 空操作），新局/退出 `clear()` 立即释放；test_kitty_preselected_after_flip
   补牌堆转交断言

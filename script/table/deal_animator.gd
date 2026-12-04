@@ -64,10 +64,11 @@ func play(root: Control, hand_area: HandArea, my_hand: Array,
 	if not _guard():
 		return
 	# 中央牌堆：整副 84 张背面自中央错位小堆摊开成长条（长方形，步距随屏宽自适应），
-	# 逐拍随发牌从两端对称减少，发完剩底牌 8 张厚度保留到 fade_deck（拿到底牌）
+	# 逐拍随发牌从两端对称减少，发完剩底牌 8 张厚度保留到 fade_deck（拿到底牌）。
+	# z 保持默认 0：凭树序（后于场景节点加入）只比桌面高一层，低于一切后加弹层
+	# （叫主点数面板/底牌面板/历史牌堆弹层等）——层级抬高会遮挡叫主按钮（用户报告）
 	_deck_stack = Control.new()
 	_deck_stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_deck_stack.z_index = 40
 	root.add_child(_deck_stack)
 	var deck_center: Vector2 = UiStyle.table_center(root) * root.size
 	var deck_step := clampf(root.size.x * 0.72 / float(DECK_TOTAL - 1), 6.0, 14.0)

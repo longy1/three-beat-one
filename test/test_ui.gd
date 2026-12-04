@@ -183,6 +183,11 @@ func test_trump_rank_picker_shows_all_ranks(test) -> void:
 			if c is Button and not c.is_queued_for_deletion():
 				btn_count += 1
 		test.eq(btn_count, 10, "10 个点数按钮完整展示（5~2，R 不可为王）")
+		# 中央牌堆（发完保留的底牌 8 张厚度）z 默认 0、凭树序只比桌面高一层：
+		# 必须先于面板加入树——层级抬高会遮住叫主按钮（用户报告回归锁）
+		var deck: Control = table._deal_animator._deck_stack
+		test.check(deck != null and deck.z_index == 0 and deck.get_index() < panel.get_index(),
+			"中央牌堆树序低于叫主点数面板（只比桌面高一层）")
 	table._submit_human_trump(Card.RANK_9)
 	await tree_pause()
 	test.eq(eng.phase, Phase.DISCARD, "选择后进入扣底")
