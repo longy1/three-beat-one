@@ -87,8 +87,8 @@ func _build(on_close: Callable) -> void:
 
 	var done := Button.new()
 	done.text = "完成"
-	done.custom_minimum_size = Vector2(120, 40)
-	done.add_theme_font_size_override("font_size", 18)
+	# 移动端按钮 1.5× 触屏放大（UiStyle.button_for_branch，桌面不动）
+	UiStyle.button_for_branch(done, Vector2(120, 40), 18)
 	UiStyle.pad_button(done)
 	done.pressed.connect(on_close)
 	var center := CenterContainer.new()
@@ -99,8 +99,7 @@ func _build(on_close: Callable) -> void:
 func _row_button(box: VBoxContainer, label: String, value_text: String) -> Button:
 	var b := Button.new()
 	b.text = "%s：%s（点按切换）" % [label, value_text]
-	b.custom_minimum_size = Vector2(360, 44)
-	b.add_theme_font_size_override("font_size", 16)
+	UiStyle.button_for_branch(b, Vector2(360, 44), 16)  # 移动端 1.5× 触屏放大
 	UiStyle.pad_button(b)
 	box.add_child(b)
 	return b

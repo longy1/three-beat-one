@@ -14,6 +14,20 @@ const MAIN_TABLE_CENTER := Vector2(0.419, 0.408)
 ## 屏幕正中（相对比例）：非牌桌场景（主菜单/联机菜单/房间大厅）的居中弹层锚点
 const SCREEN_CENTER := Vector2(0.5, 0.5)
 
+## 移动端按钮整体缩放系数（触屏目标放大）：共享规范常量（单一事实源）——
+## MobileLayout 派生值与各组件分支放大统一引用
+const BUTTON_SCALE := 1.5
+
+
+## 分支感知按钮尺寸：移动分支把基准 min size / 字号放大 BUTTON_SCALE，桌面不动。
+## 须在 UiStyle.pad_button 之前调用（留空按最终字号计算）；共享组件（点数面板/
+## 设置/累计分/重连弹层等桌面手机共用者）的移动放大统一走此入口
+static func button_for_branch(b: Button, base_min: Vector2, base_font: int) -> void:
+	if not AppSettings.effective_mobile_ui():
+		return
+	b.custom_minimum_size = (base_min * BUTTON_SCALE).floor()
+	b.add_theme_font_size_override("font_size", roundi(base_font * BUTTON_SCALE))
+
 
 ## 居中弹层锚点规则：牌桌场景内对齐主牌桌十字中心（与牌面/组件同轴）；
 ## 其它场景（主菜单/联机菜单/房间大厅）用屏幕正中——桌面对齐只在牌桌内有意义

@@ -33,6 +33,9 @@ var result_anchor := UiStyle.MAIN_TABLE_CENTER
 # —— 操作按钮条 ——
 var button_min := Vector2(120, 44)
 var button_font := 18
+# —— 触屏放大的其余按钮字号（UiStyle.BUTTON_SCALE；桌面 = 缺省/主题默认）——
+var entry_button_font := 14   ## 「历史」「牌堆」入口（桌面捕获自 PileViewer 现值）
+var result_button_font := 0   ## 结算面板按钮（0 = 主题默认不覆盖；桌面恒 0）
 
 # —— 叫分气泡（桌面缺省 = BidBubbles 类常量）——
 var bubble_anchors := BidBubbles.ANCHORS
@@ -67,6 +70,7 @@ static func capture(table, piles: PileViewer, bubbles: BidBubbles,
 	p.hand_base_y = table.hand_area.hand_base_y
 	p.button_min = table.action_bar.button_min
 	p.button_font = table.action_bar.button_font
+	p.entry_button_font = piles.history_chip.get_theme_font_size("font_size")
 	for seat in table.seat_panels:
 		var panel: SeatPanel = table.seat_panels[seat]
 		p.seat_anchors[seat] = Vector2(panel.anchor_left, panel.anchor_top)
@@ -110,6 +114,8 @@ static func mobile() -> TableLayoutProfile:
 	p.result_anchor = UiStyle.SCREEN_CENTER
 	p.button_min = MobileLayout.BUTTON_MIN
 	p.button_font = MobileLayout.BUTTON_FONT
+	p.entry_button_font = 21   ## 入口按钮 14 × UiStyle.BUTTON_SCALE
+	p.result_button_font = 24  ## 结算按钮主题默认 16 × UiStyle.BUTTON_SCALE
 	p.bubble_anchors = MobileLayout.BUBBLE_ANCHORS.duplicate(true)
 	p.bubble_font_min = MobileLayout.BUBBLE_FONT_MIN
 	p.bubble_font_max = MobileLayout.BUBBLE_FONT_MAX

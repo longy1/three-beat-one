@@ -70,8 +70,9 @@ func _build(on_settings: Callable, on_menu: Callable) -> void:
 	title_row.add_child(title)
 	var close_btn := Button.new()
 	close_btn.text = "×"  ## 关闭叉用 ×（U+00D7）：源字体无 ✕ dingbat 字形（Web 端会豆腐）
-	close_btn.custom_minimum_size = Vector2(40, 32)
-	close_btn.add_theme_font_size_override("font_size", 18)
+	# 本组件即手机分支自身：按钮 1.5× 触屏放大直接落在此处（UiStyle.BUTTON_SCALE）
+	close_btn.custom_minimum_size = Vector2(40, 32) * UiStyle.BUTTON_SCALE
+	close_btn.add_theme_font_size_override("font_size", 27)
 	UiStyle.pad_button(close_btn)
 	close_btn.pressed.connect(func(): close())
 	title_row.add_child(close_btn)
@@ -112,19 +113,20 @@ func _build(on_settings: Callable, on_menu: Callable) -> void:
 	box.add_child(line2)
 
 	var buttons := HBoxContainer.new()
-	buttons.add_theme_constant_override("separation", 12)
+	buttons.add_theme_constant_override("separation", 18)
 	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
 	var settings := Button.new()
 	settings.text = "设置"
-	settings.custom_minimum_size = Vector2(150, 44)
-	settings.add_theme_font_size_override("font_size", 15)
+	# 1.5× 触屏放大（UiStyle.BUTTON_SCALE：150×44/字号 15 → 225×66/字号 22）
+	settings.custom_minimum_size = Vector2(150, 44) * UiStyle.BUTTON_SCALE
+	settings.add_theme_font_size_override("font_size", 22)
 	UiStyle.pad_button(settings)
 	settings.pressed.connect(func(): settings_pressed.emit())
 	buttons.add_child(settings)
 	var menu := Button.new()
 	menu.text = "返回主菜单"
-	menu.custom_minimum_size = Vector2(150, 44)
-	menu.add_theme_font_size_override("font_size", 15)
+	menu.custom_minimum_size = Vector2(150, 44) * UiStyle.BUTTON_SCALE
+	menu.add_theme_font_size_override("font_size", 22)
 	UiStyle.pad_button(menu)
 	menu.pressed.connect(func(): menu_pressed.emit())
 	buttons.add_child(menu)

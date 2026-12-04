@@ -25,11 +25,15 @@ func _ready() -> void:
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 18)
 	vbox.add_child(title)
+	# 移动端按钮 1.5× 触屏放大（UiStyle.BUTTON_SCALE，手机值单一事实源 = MobileLayout）
+	var mobile := AppSettings.effective_mobile_ui()
+	var rank_min := MobileLayout.RANK_BUTTON_MIN if mobile else Vector2(92, 48)
+	var rank_font := MobileLayout.RANK_BUTTON_FONT if mobile else 20
 	var grid := GridContainer.new()
 	grid.name = "Grid"
 	grid.columns = 6
-	grid.add_theme_constant_override("h_separation", 10)
-	grid.add_theme_constant_override("v_separation", 10)
+	grid.add_theme_constant_override("h_separation", 15 if mobile else 10)
+	grid.add_theme_constant_override("v_separation", 15 if mobile else 10)
 	vbox.add_child(grid)
 	for r in Card.RANKS:
 		var rank: int = r
@@ -42,8 +46,8 @@ func _ready() -> void:
 			label_text = Card.new(Card.Suit.JOKER, rank).label()
 		var b := Button.new()
 		b.text = label_text
-		b.add_theme_font_size_override("font_size", 20)
-		b.custom_minimum_size = Vector2(92, 48)
+		b.add_theme_font_size_override("font_size", rank_font)
+		b.custom_minimum_size = rank_min
 		UiStyle.pad_button(b)
 		b.pressed.connect(func(): rank_picked.emit(rank))
 		grid.add_child(b)

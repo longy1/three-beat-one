@@ -59,6 +59,10 @@ func apply_layout(p: TableLayoutProfile) -> void:
 	bottom_button.offset_top = p.entry_bottom_offs.y
 	bottom_button.offset_right = p.entry_bottom_offs.z
 	bottom_button.offset_bottom = p.entry_bottom_offs.w
+	# 入口按钮字号随分支（移动 1.5× 触屏放大）：改字号后重算半字号留空
+	for chip: Button in [history_chip, bottom_button]:
+		chip.add_theme_font_size_override("font_size", p.entry_button_font)
+		UiStyle.pad_button(chip)
 	_anchor_popup(bottom_popup, p.table_center)
 
 

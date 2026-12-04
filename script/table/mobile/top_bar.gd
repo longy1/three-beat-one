@@ -87,13 +87,14 @@ func _ready() -> void:
 	_more.text = "更多"
 	_more.anchor_left = 1.0
 	_more.anchor_right = 1.0
-	# 右端避让 Web 壳层 ⛶ 全屏按钮（DOM：top 10 / right 10 / 46×38，hitbox
-	# x∈[1224,1270]——按钮右缘收到 -96 留 40px 空隙，宽屏/黑边下也不显拥挤）
-	_more.offset_left = -148.0
+	# 1.5× 触屏放大（UiStyle.BUTTON_SCALE：52×40/字号 14 → 78 宽/字号 21）。右端仍避让
+	# Web 壳层 ⛶ 全屏按钮（DOM：top 10 / right 10 / 46×38，hitbox x∈[1224,1270]——按钮
+	# 右缘保持 -96 留 40px 空隙），向左生长；高度受 bar 56 约束取 44（严格 1.5×=60 溢出）
+	_more.offset_left = -174.0
 	_more.offset_right = -96.0
-	_more.offset_top = 8.0
-	_more.offset_bottom = 48.0
-	_more.add_theme_font_size_override("font_size", 14)
+	_more.offset_top = 6.0
+	_more.offset_bottom = 50.0
+	_more.add_theme_font_size_override("font_size", 21)
 	UiStyle.pad_button(_more)
 	_more.pressed.connect(func(): more_pressed.emit())
 	add_child(_more)

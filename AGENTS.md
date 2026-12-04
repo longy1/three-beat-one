@@ -337,3 +337,10 @@ build/    导出产物（不入库；_font_src/ 为字体源本地缓存；导�
   误实现的出牌幽灵牌淡出整体撤除；快速连点先杀旧 tween 自当前高度续动）；
   test_mobile_play_interaction_flow 手牌计数补等 `_deal_active` 清零；窗口化抓帧工具
   （临时脚本不入库）逐帧验收：入场 0→14 帧覆盖下落淡入全程
+- **移动端按钮 1.5× 触屏放大（2026-12-04，用户定夺「太难点到」）**：缩放系数单一出处
+  `UiStyle.BUTTON_SCALE`——操作按钮 225×78/28、叫主点数 138×72/30、「历史/牌堆」入口
+  69×45·78×45/21、顶栏「更多」78 宽/21（高度受 bar 56 约束取 44、右缘避让 Web ⛶ 不动）、
+  「更多」面板 225×66/22、结算按钮字号 24、共享弹层（设置/累计分/重连）经
+  `UiStyle.button_for_branch` 分支放大；档案新字段 `entry_button_font/result_button_font`
+  接线（桌面 capture/0），皇冠人类落点随入口行同步；桌面零改动。坑：Button 无
+  `get_theme_font_size_override`（capture 中止致桌面还原全崩）→ 用 `get_theme_font_size`

@@ -405,6 +405,8 @@ func test_layout_profile_capture_and_mobile(test) -> void:
 	test.check(p.bubble_anchors == BidBubbles.ANCHORS, "气泡锚点桌面缺省")
 	test.eq(p.crown_human_target, CrownAnimator.CROWN_HUMAN_TARGET, "皇冠人类落点桌面缺省")
 	test.eq(p.button_min, Vector2(120.0, 44.0), "按钮尺寸桌面缺省")
+	test.eq(p.entry_button_font, 14, "入口按钮字号桌面缺省")
+	test.eq(p.result_button_font, 0, "结算按钮字号桌面=主题默认不覆盖")
 	test.eq(p.hand_card_size, CardWidget.SIZE_NORMAL, "手牌卡尺寸桌面缺省")
 	# 手机档案 = MobileLayout 常量组逐项一致（单一事实源）
 	var m := TableLayoutProfile.mobile()
@@ -419,5 +421,8 @@ func test_layout_profile_capture_and_mobile(test) -> void:
 	test.check(m.trick_anchors == MobileLayout.TRICK_ANCHORS, "手机出牌锚点组")
 	test.check(m.seat_anchors == MobileLayout.SEAT_ANCHORS, "手机座位锚点组")
 	test.check(m.bubble_anchors == MobileLayout.BUBBLE_ANCHORS, "手机气泡锚点组")
+	test.eq(m.button_min, Vector2(225.0, 78.0), "手机操作按钮 1.5×（UiStyle.BUTTON_SCALE）")
+	test.eq(m.entry_button_font, 21, "手机入口按钮字号 1.5×")
+	test.eq(m.result_button_font, 24, "手机结算按钮字号 1.5×")
 	table.queue_free()
 	await tree.process_frame

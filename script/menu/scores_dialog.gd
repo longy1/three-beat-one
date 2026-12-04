@@ -82,8 +82,8 @@ func _build(rows: Array, my_name: String, reason: String, on_ok: Callable) -> vo
 
 	var ok_button := Button.new()
 	ok_button.text = "确定"
-	ok_button.custom_minimum_size = Vector2(120, 40)
-	ok_button.add_theme_font_size_override("font_size", 18)
+	# 移动端按钮 1.5× 触屏放大（UiStyle.button_for_branch，桌面不动）
+	UiStyle.button_for_branch(ok_button, Vector2(120, 40), 18)
 	UiStyle.pad_button(ok_button)
 	ok_button.pressed.connect(on_ok)
 	var center := CenterContainer.new()

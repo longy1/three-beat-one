@@ -215,6 +215,14 @@ func _apply_profile(p: TableLayoutProfile) -> void:
 	result_panel.anchor_right = p.result_anchor.x
 	result_panel.anchor_top = p.result_anchor.y
 	result_panel.anchor_bottom = p.result_anchor.y
+	# 结算面板按钮字号随分支（移动 1.5× 触屏放大；桌面 0 = 主题默认不覆盖），
+	# 改字号后重算半字号留空
+	for b: Button in [result_next_button, result_menu_button]:
+		if p.result_button_font > 0:
+			b.add_theme_font_size_override("font_size", p.result_button_font)
+		else:
+			b.remove_theme_font_size_override("font_size")
+		UiStyle.pad_button(b)
 	human_void_stamp.offset_left = p.void_stamp_offsets.x
 	human_void_stamp.offset_top = p.void_stamp_offsets.y
 	human_void_stamp.offset_right = p.void_stamp_offsets.z

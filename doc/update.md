@@ -34,6 +34,22 @@
   - test_mobile_play_interaction_flow 手牌计数补等 `_deal_active` 清零
     （渲染挂起点复用所致的时序适配）；窗口化抓帧工具逐帧验收底牌入场
     （0→14 帧覆盖下落淡入全程）
+- **移动端按钮整体 1.5× 触屏放大**
+  （`script/ui_style.gd`、`script/table/mobile/layout.gd`、`script/table/layout_profile.gd`、
+  `script/table/{trump_rank_picker,pile_viewer,game_table}.gd`、`script/table/mobile/{top_bar,more_panel}.gd`、
+  `script/menu/{settings_dialog,scores_dialog,reconnect_overlay}.gd`；用户需求「移动端按钮
+  整体放大 1.5 倍，当前太难点到了」）：
+  - 缩放系数单一出处 `UiStyle.BUTTON_SCALE = 1.5`：操作按钮 225×78/28、叫主点数
+    138×72/30、「历史/牌堆」入口 69×45·78×45/21、顶栏「更多」78 宽/21（高度受 bar
+    56 约束取 44）、「更多」面板按钮 225×66/22 与 × 60×48/27、结算按钮字号 24；
+    共享弹层（设置/累计分/重连）走 `UiStyle.button_for_branch` 分支放大；桌面零改动
+  - 档案加字段接线：`entry_button_font/result_button_font`（桌面 capture/0、手机
+    21/24）；皇冠人类落点随入口行 1.5× 同步（0.146, 0.7188）；test_components
+    档案数值锁补手机三字段断言；test_mobile_layout_mode 入口按钮位断言换新值
+  - 坑：Godot 4 Button 无 `get_theme_font_size_override`（capture 中止致 `_desktop_profile`
+    为 Nil、桌面还原全崩）——改用 `get_theme_font_size`（有覆盖时即覆盖值）；
+    架构守护拦下两处注释日期戳，按规范去戳（用户定夺记录归 [史]）；
+    窗口化抓帧验收手机分支三态（叫分条/扣底条/点数面板）按钮放大生效
 
 ## 2026-11-23
 

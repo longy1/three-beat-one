@@ -79,15 +79,13 @@ func _build(on_retry: Callable, on_give_up: Callable, dim: ColorRect) -> void:
 	box.add_child(row)
 	var retry := Button.new()
 	retry.text = "立即重连"
-	retry.custom_minimum_size = Vector2(140, 42)
-	retry.add_theme_font_size_override("font_size", 16)
+	UiStyle.button_for_branch(retry, Vector2(140, 42), 16)  # 移动端 1.5× 触屏放大
 	UiStyle.pad_button(retry)
 	retry.pressed.connect(on_retry)
 	row.add_child(retry)
 	var give_up := Button.new()
 	give_up.text = "返回主菜单"
-	give_up.custom_minimum_size = Vector2(140, 42)
-	give_up.add_theme_font_size_override("font_size", 16)
+	UiStyle.button_for_branch(give_up, Vector2(140, 42), 16)  # 移动端 1.5× 触屏放大
 	UiStyle.pad_button(give_up)
 	give_up.pressed.connect(on_give_up)
 	row.add_child(give_up)
