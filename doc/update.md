@@ -9,9 +9,10 @@
 ## 2026-12-04
 
 - **发牌动画改 stagger 入场（下落 + 淡入）**
-  （`script/table/deal_animator.gd`；用户需求「每一张牌依次从上方 20% 牌高左右
-  出现，fade + stagger 进入手牌对应位置，后续不变」）：
-  - 逐拍发牌由「汇聚槽原地淡入」改为「自槽位上方 20% 牌高处下落 + 淡入并行
+  （`script/table/deal_animator.gd`；用户需求「每一张牌依次从上方出现，fade +
+  stagger 进入手牌对应位置，后续不变」；初版起点 20% 牌高，用户反馈「高度还
+  差点」后调至 70%）：
+  - 逐拍发牌由「汇聚槽原地淡入」改为「自槽位上方 70% 牌高处下落 + 淡入并行
     tween（TRANS_CUBIC/EASE_OUT，ENTRY_DUR 0.18s ≤ TICK 0.2s——落定后下一张
     才起跳，错峰即 stagger）」；原 LAND_FADE 常量删除，`_clump_slots` 由只写
     不读变为入场落点对号依据

@@ -1,7 +1,7 @@
 class_name DealAnimator
 extends RefCounted
 ## 发牌动画（表现层，不阻塞对局逻辑）：开局牌桌中央出现背面牌叠，逐拍一张一张
-## 发牌——每拍约 0.2 秒，自己手牌多一张（在汇聚槽翻正面，自槽位上方约 20% 牌高
+## 发牌——每拍约 0.2 秒，自己手牌多一张（在汇聚槽翻正面，自槽位上方约 70% 牌高
 ## 处下落 + 淡入入场，各拍错峰起跳即 stagger；按发牌顺序排成紧凑行），各家座位
 ## 面板的牌数计数经 on_tick 回调同步逐拍增加（无飞行牌）；
 ## 全部到齐后从两边往中间收拢到一张，最后展开到真实牌序布局——展开前把牌按
@@ -13,7 +13,7 @@ extends RefCounted
 
 
 const TICK := 0.2          ## 发牌节拍：每张约 0.2 秒一张
-const ENTRY_DROP := 0.2    ## 入场起点：汇聚槽位上方 20% 牌高
+const ENTRY_DROP := 0.7    ## 入场起点：汇聚槽位上方 70% 牌高
 const ENTRY_DUR := 0.18    ## 单张入场时长（下落 + 淡入并行；≤ TICK，落定后下一张才起跳）
 const CLUMP_DELAY := 0.25  ## 到齐后收拢前的停顿
 const COLLAPSE_DUR := 0.4  ## 收拢时长
@@ -89,7 +89,7 @@ func play(root: Control, hand_area: HandArea, my_hand: Array,
 		w.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		w.modulate.a = 0.0
 		var slot := clump_center + Vector2((i - (n - 1) / 2.0) * gather_spacing, 0)
-		# 入场起点：槽位上方 20% 牌高（发牌拍里下落 + 淡入进场，建牌即隐藏待起跳）
+		# 入场起点：槽位上方 70% 牌高（发牌拍里下落 + 淡入进场，建牌即隐藏待起跳）
 		w.position = slot - card_size / 2.0 - Vector2(0.0, card_size.y * ENTRY_DROP)
 		_clump_holder.add_child(w)
 		_clump.append(w)
