@@ -1,12 +1,15 @@
 class_name DealAnimator
 extends RefCounted
-## 发牌动画（表现层，不阻塞对局逻辑）：开局牌桌中央出现背面牌叠，逐拍一张一张
-## 发牌——每拍约 0.2 秒，自己手牌多一张（在汇聚槽翻正面，自槽位上方约 70% 牌高
-## 处下落 + 淡入入场，各拍错峰起跳即 stagger；按发牌顺序排成紧凑行），各家座位
-## 面板的牌数计数经 on_tick 回调同步逐拍增加（无飞行牌）；
-## 全部到齐后从两边往中间收拢到一张，最后展开到真实牌序布局——展开前把牌按
-## 目标位 x 升序重排容器子节点（途中牌与牌的遮盖关系与排序后一致），每张以
-## 【相同时长】平移至应处位置（目标位取自 HandArea 已渲染的真实卡牌位——
+## 发牌动画（表现层，不阻塞对局逻辑）：开局牌桌中央出现背面牌堆——整副 84 张
+## （[规1]）自中央错位小堆摊开成长条（长方形），逐拍一张一张发牌——每拍约 0.2
+## 秒，牌堆从两端对称减少 4 张厚度（四家各 1 张），自己手牌多一张（在汇聚槽翻
+## 正面，自槽位上方约 70% 牌高处下落 + 淡入入场，各拍错峰起跳即 stagger；按发
+## 牌顺序排成紧凑行），各家座位面板的牌数计数经 on_tick 回调同步逐拍增加（无
+## 飞行牌）；发完牌堆剩底牌 8 张厚度（[规2]）保留在场，至庄家拿到底牌
+## （discard_required）时整体淡出消失（fade_deck，控制器触发；快照恢复无发牌
+## 也无牌堆）。全部到齐后从两边往中间收拢到一张，最后展开到真实牌序布局——
+## 展开前把牌按目标位 x 升序重排容器子节点（途中牌与牌的遮盖关系与排序后一致），
+## 每张以【相同时长】平移至应处位置（目标位取自 HandArea 已渲染的真实卡牌位——
 ## 控制器先做一次测量渲染并隐藏，动画结束回调里重渲放行；不复制布局数学，
 ## 单一事实源仍是 HandArea._do_render [码4]）。
 ## speed 为时长缩放（UI 测试调大以加速）；场景退出/清理时安全早退（[构3.3]）。
@@ -19,6 +22,11 @@ const ENTRY_DUR := 0.18    ## 单张入场时长（下落 + 淡入并行；≤ T
 const CLUMP_DELAY := 0.25  ## 到齐后收拢前的停顿
 const COLLAPSE_DUR := 0.4  ## 收拢时长
 const EXPAND_DUR := 0.55   ## 展开时长（各牌同长平移，同时起步同时到位）
+const DECK_TOTAL := 84     ## 牌堆初始厚度 = 整副牌数（[规1]）
+const DECK_KEEP := 8       ## 发完保留的牌堆厚度 = 底牌数（[规2]）
+const DECK_SPREAD := 0.35  ## 开局牌堆自中央错位堆摊成长条的时长
+const DECK_REMOVE_FADE := 0.15  ## 逐拍移除的边张淡出时长（≤ TICK，渐消不闪烁）
+const DECK_FADE := 0.4     ## 拿到底牌时余牌堆整体淡出时长
 
 var speed := 1.0  ## 时长缩放（>1 加速；UI 测试与 smoke 用）
 var active := false
@@ -26,6 +34,8 @@ var active := false
 var _root: Control = null
 var _hand_area: HandArea = null
 var _deck_stack: Control = null
+var _deck_backs: Array = []   ## 牌堆背面控件（左右对称序；两端 pop 即对称收缩）
+var _deck_thickness := 0      ## 当前牌堆厚度（随发牌递减至 DECK_KEEP）
 var _clump_holder: Control = null  ## 我方牌容器（子节点序即 z 序，展开前重排）
 var _clump: Array = []             ## 我方到手牌控件（汇聚/收拢/展开阶段）
 var _clump_cards: Array = []       ## 与 _clump 对齐的牌引用（展开目标位对号）
@@ -53,18 +63,32 @@ func play(root: Control, hand_area: HandArea, my_hand: Array,
 		tries += 1
 	if not _guard():
 		return
-	# 中央牌叠（3 张错位背面示意整副）
+	# 中央牌堆：整副 84 张背面自中央错位小堆摊开成长条（长方形，步距随屏宽自适应），
+	# 逐拍随发牌从两端对称减少，发完剩底牌 8 张厚度保留到 fade_deck（拿到底牌）
 	_deck_stack = Control.new()
 	_deck_stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_deck_stack.z_index = 40
 	root.add_child(_deck_stack)
 	var deck_center: Vector2 = UiStyle.table_center(root) * root.size
-	for i in 3:
+	var deck_step := clampf(root.size.x * 0.72 / float(DECK_TOTAL - 1), 6.0, 14.0)
+	_deck_backs.clear()
+	_deck_thickness = DECK_TOTAL
+	for i in DECK_TOTAL:
 		var back := CardWidget.create(null, false, true)
 		back.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		# 按实际牌尺寸（SIZE_SMALL）居中：旧版按 SIZE_NORMAL/2 定位偏右下 10×12px
+		var strip_pos := Vector2(
+			deck_center.x - (DECK_TOTAL - 1) * deck_step / 2.0 + i * deck_step - back.size.x / 2.0,
+			deck_center.y - back.size.y / 2.0)
+		# 起始：中央错位小堆（沿用旧牌叠的错位语汇，摊开动画的起点）
 		back.position = deck_center - back.size / 2.0 + Vector2(i * 2.0, -i * 2.0)
 		_deck_stack.add_child(back)
+		_deck_backs.append(back)
+		var spread := back.create_tween()
+		spread.tween_property(back, "position", strip_pos, DECK_SPREAD / speed) \
+			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	await tree.create_timer(DECK_SPREAD / speed).timeout
+	if not _guard():
+		return
 	# 我方汇聚槽（提前算好：发牌顺序紧凑行，居中于手牌区）与预建正面牌（隐藏待落位）。
 	# 卡尺寸/步距随 HandArea（手机分支 96×134、步距 40·12）；行基线 y 与真实手牌行
 	# 同步（取测量位任一牌的全局中心 y——同排固定基线）
@@ -107,13 +131,16 @@ func play(root: Control, hand_area: HandArea, my_hand: Array,
 		_enter_card(root, _clump[i], _clump_slots[i], card_size)
 		if on_tick.is_valid():
 			on_tick.call(i + 1)
+		# 牌堆厚度随发牌减少：每拍四家各 1 张（共 4 张厚度），从两端对称收缩保持居中；
+		# 发完剩 DECK_KEEP（底牌 8 张）保留到 fade_deck（庄家拿到底牌时淡出）
+		var target: int = DECK_TOTAL - int(round(
+			float(DECK_TOTAL - DECK_KEEP) * (i + 1) / float(n)))
+		_shrink_deck_to(target)
 		if i < n - 1:
 			await tree.create_timer(TICK / speed).timeout
 	if not _guard():
 		return
-	_deck_stack.queue_free()
-	_deck_stack = null
-	# 停顿后两边往中间收拢到一张
+	# 停顿后两边往中间收拢到一张（牌堆保留：底牌厚度在场直至 fade_deck）
 	await tree.create_timer(CLUMP_DELAY / speed).timeout
 	if not _guard():
 		return
@@ -143,7 +170,7 @@ func play(root: Control, hand_area: HandArea, my_hand: Array,
 	await tree.create_timer(EXPAND_DUR / speed).timeout
 	if not _guard():
 		return
-	clear()
+	_finish_play()
 	if _on_done.is_valid():
 		_on_done.call()
 
@@ -223,6 +250,44 @@ func _clump_target(positions: Dictionary, card: Card, idx: int) -> Vector2:
 	return Vector2(rect.position.x + 36 + idx * _hand_area.spacing_max, y)
 
 
+## 牌堆收缩到目标厚度：从两端对称移除（strip 本就对称，剩余天然居中），
+## 移除的边张快速淡出（厚度感渐消不闪烁）
+func _shrink_deck_to(target: int) -> void:
+	while _deck_thickness > target and _deck_backs.size() >= 2:
+		var left: CardWidget = _deck_backs.pop_front()
+		var right: CardWidget = _deck_backs.pop_back()
+		_deck_thickness -= 2
+		for w: CardWidget in [left, right]:
+			var tw := w.create_tween()  # 绑定被移除控件：随其释放自动终止
+			tw.tween_property(w, "modulate:a", 0.0, DECK_REMOVE_FADE / speed)
+			tw.tween_callback(w.queue_free)
+
+
+## 庄家拿到底牌（discard_required）：中央余牌堆（底牌 8 张厚度）淡出消失。
+## 发牌结束后牌堆保留（_finish_play 不清牌堆），本方法是正常消散路径；
+## 场景退出/新局走 clear() 立即释放；快照恢复无发牌 → 无牌堆 → 空操作
+func fade_deck() -> void:
+	if _deck_stack == null:
+		return
+	if _root == null or not is_instance_valid(_root) or not _root.is_inside_tree():
+		_free_deck()
+		return
+	var stack := _deck_stack
+	_deck_stack = null
+	_deck_backs.clear()
+	var tw := stack.create_tween()  # 绑定牌堆：淡出完成后自毁；随场景退出一并消亡
+	tw.tween_property(stack, "modulate:a", 0.0, DECK_FADE / speed)
+	tw.tween_callback(stack.queue_free)
+
+
+func _free_deck() -> void:
+	if _deck_stack != null and is_instance_valid(_deck_stack):
+		_deck_stack.queue_free()
+	_deck_stack = null
+	_deck_backs.clear()
+	_deck_thickness = 0
+
+
 ## 每个等待点后的安全守卫：场景退出/被清理即终止动画链
 func _guard() -> bool:
 	if not active or _root == null or not is_instance_valid(_root) or not _root.is_inside_tree():
@@ -231,12 +296,22 @@ func _guard() -> bool:
 	return true
 
 
+## 发牌结束的收尾（区别于 clear()：牌堆保留——底牌 8 张厚度在场，至 fade_deck
+## 消散；_root/_hand_area 保留供 fade_deck 校验场景有效性）
+func _finish_play() -> void:
+	active = false
+	if _clump_holder != null and is_instance_valid(_clump_holder):
+		_clump_holder.queue_free()
+	_clump_holder = null
+	_clump.clear()
+	_clump_cards.clear()
+	_clump_slots.clear()
+
+
 ## 清场（所有动画控件释放；结束/中断共用；我方牌随容器一并释放）
 func clear() -> void:
 	active = false
-	if _deck_stack != null and is_instance_valid(_deck_stack):
-		_deck_stack.queue_free()
-	_deck_stack = null
+	_free_deck()
 	if _clump_holder != null and is_instance_valid(_clump_holder):
 		_clump_holder.queue_free()
 	_clump_holder = null

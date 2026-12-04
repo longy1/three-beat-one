@@ -421,6 +421,8 @@ func _on_trump_required(seat: int) -> void:
 
 
 func _on_discard_required(seat: int) -> void:
+	# 庄家拿到底牌：中央余牌堆（底牌 8 张厚度，发完保留至此）淡出消失
+	_deal_animator.fade_deck()
 	# 揭主双飞：叫主完成的此刻皇冠已飞向庄家，主 R 牌从中央飞向主牌展示位
 	# （落点/尺寸经 _info 分派：桌面=信息栏槽、手机=顶栏槽；飞行渐缩至目标槽位尺寸）。
 	# 主牌标识 = 守卫自愈渲染：飞行中（_trump_reveal.active）_refresh_top_bar 跳过，

@@ -272,6 +272,8 @@ func test_kitty_preselected_after_flip(test) -> void:
 	table._submit_human_trump(Card.RANK_9)  # 真实 UI 提交路径 → discard_required 处理器
 	await tree_pause()
 	test.eq(eng.phase, Phase.DISCARD, "进入扣底阶段")
+	test.check(table._deal_animator._deck_stack == null,
+		"庄家拿到底牌后中央牌堆已淡出转交（fade_deck）")
 	test.eq(table.hand_area.selected.size(), 8, "底牌 8 张自动选中")
 	var kitty_keys := {}
 	for c in eng.kitty:
