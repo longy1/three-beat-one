@@ -2,7 +2,7 @@ class_name DealAnimator
 extends RefCounted
 ## 发牌动画（表现层，不阻塞对局逻辑）：开局牌桌中央出现斜二测牌堆——顶面是唯一
 ## 露花纹的牌背（复用牌背花纹子件，与手牌背面同版式），其余视觉层只露沿 45° 斜轴
-## 错位的纸边厚度（越深越暗 + 桌面软投影；整副 84 张 [规1] 映射 DECK_VISUAL 层），
+## 错位的纸边厚度（越深越暗；整副 84 张 [规1] 映射 DECK_VISUAL 层），
 ## 逐拍一张一张发牌——每拍约 0.15 秒，牌堆自顶端减层（四家各 1 张，最底层贴桌恒定、
 ## 顶面逐拍下沉；84 张游戏牌按比例映射视觉层数，零头进累加器），自己手牌多
 ## 一张（在汇聚槽翻正面，自槽位上方约 70% 牌高处下落 + 淡入入场，各拍错峰起跳即
@@ -315,13 +315,12 @@ func clear() -> void:
 ## 中央牌堆的斜二测（正面真形 + 45° 厚度轴）薄摞绘制：顶面是唯一露花纹的牌背
 ## （复用 CardBackPattern 子件，SIZE_NORMAL 基准与手牌背面同版式同密度），其余层
 ## 只露沿斜轴错位的纸边厚度，纸边色随深度压暗；最底层（贴桌）恒定不动——发牌
-## 自顶端抽走、顶面逐拍下沉、整摞向下落薄；桌面双层软投影。单控件整体自绘：
+## 自顶端抽走、顶面逐拍下沉、整摞向下落薄。单控件整体自绘：
 ## 层数变化只 queue_redraw（无逐层控件）。
 class DeckStackView:
 	extends Control
 
 	const EDGE := Vector2(-2.1, 2.1)   ## 斜二测厚度轴：每层沿 45° 斜向错位（下层往左下沉）
-	const MARGIN := 6.0                ## 画布外扩留白（容纳投影软边）
 	const SLAB_RADIUS := 6.0           ## 层板圆角（与卡牌面板同款）
 	const EDGE_COLOR := Color(0.93, 0.91, 0.85)   ## 纸边色（扑克侧面的米白）
 	const EDGE_BORDER := Color(0.52, 0.52, 0.58)  ## 纸边描边
@@ -338,12 +337,12 @@ class DeckStackView:
 	var _base_origin := Vector2.ZERO  ## 最底层（贴桌）左上角：画布内恒定的锚
 	var _pattern: CardWidget.CardBackPattern = null  ## 顶层花纹子件（唯一露背纹处）
 
-	## p_max_layers 决定画布尺寸（容纳整摞最大错位 + 投影留白），构造后恒定
+	## p_max_layers 决定画布尺寸（容纳整摞最大错位），构造后恒定
 	func _init(p_max_layers: int) -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var span := Vector2(absf(EDGE.x), absf(EDGE.y)) * float(p_max_layers - 1)
-		_base_origin = Vector2(MARGIN, MARGIN + span.y)
-		size = card_size + span + Vector2(MARGIN, MARGIN) * 2.0
+		_base_origin = Vector2(0, span.y)
+		size = card_size + span
 		custom_minimum_size = size
 		_pattern = CardWidget.CardBackPattern.new()
 		_pattern.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -362,18 +361,6 @@ class DeckStackView:
 
 	func _draw() -> void:
 		var top := _top_origin()
-		# 整摞包围盒（顶面右上起、底层贴桌左下止；错位两轴同幅）
-		var d := float(layers - 1)
-		var span_rect := Rect2(Vector2(_base_origin.x, top.y),
-			card_size + Vector2(absf(EDGE.x), absf(EDGE.y)) * d)
-		# 桌面投影：两层低透明圆角矩形叠出软影（落桌的接地感，随减层同步收缩）
-		for i in 2:
-			var shadow := StyleBoxFlat.new()
-			shadow.bg_color = Color(0, 0, 0, 0.11 - 0.05 * i)
-			shadow.set_corner_radius_all(12 + i * 4)
-			var soft := float(MARGIN + i * 4)
-			draw_style_box(shadow, Rect2(span_rect.position - Vector2(soft, soft) \
-				+ Vector2(3, 5), span_rect.size + Vector2(soft, soft) * 2.0))
 		# 层板自底向顶（j = 距顶面步数，底层贴桌最先画）：斜二测正面真形——每层
 		# 同尺寸圆角矩形沿 45° 斜轴错位，不旋转不剪切，深处纸边压暗
 		for j in range(layers - 1, 0, -1):
