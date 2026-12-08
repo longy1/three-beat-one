@@ -359,3 +359,13 @@ build/    导出产物（不入库；_font_src/ 为字体源本地缓存；导�
   发牌结束 `_finish_play` 区别于 `clear()`（不清牌堆，`_root` 保留）；快照恢复无牌堆
   （fade_deck 空操作），新局/退出 `clear()` 立即释放；test_kitty_preselected_after_flip
   补牌堆转交断言
+- **牌堆斜透视改版（2026-12-08，用户需求「加一些斜向的透视；只有牌堆顶能看到花纹，
+  其它牌都是盖在他下面的，只能看到侧面的厚度」）**：中央牌堆由「DECK_VISUAL 张完整
+  背面控件纵向扇出」改为 **DeckStackView 单控件整体自绘的 2.5D 斜透视薄摞**（
+  `deal_animator.gd` 内嵌类）——顶面是唯一露花纹的牌背（复用 `CardBackPattern` 子件，
+  SIZE_NORMAL 基准与手牌背面同版式同密度），其余层只露左下斜向错位（EDGE）的纸边
+  厚度（纸边色随深度压暗 + 整摞 TILT_DEG 微倾 + 桌面双层软投影）；发牌逐拍**自深处
+  减层**（只减层不重排、顶面恒定，层数 setter 触发重绘——顶张淡出机制与 `_deck_backs`
+  控件数组废除，DECK_REMOVE_FADE 删除），发完保留 DECK_KEEP_LAYERS 2 层薄摞至
+  fade_deck；z 序与树序约定不变（test_ui 牌堆树序/转交断言原样通过）；窗口化抓帧
+  逐层快照验收（build/anim_capture/deck2_*.png，临时脚本不入库）
