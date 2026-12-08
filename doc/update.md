@@ -65,6 +65,20 @@
   - 动画牌终点解析式直落**选中位** = 平齐位 − 20% 牌高（SELECT_LIFT_RATIO），
     自选中位上方 30% 牌高（KITTY_ENTRY_DROP 新常量）整组同时下落渐入
     （TRANS_CUBIC/EASE_OUT + 淡入并行）；终点与重渲后的选中布局逐像素一致
+- **新增 UI 遮挡冲突回归套件（test/test_ui_occlusion.gd，4 用例；桌面+手机全量）**
+  （`test/test_ui_occlusion.gd`、`test/suite_registry.gd`、`test/run_affected.sh`、
+  `doc/coding.md` §5；用户要求「搭建全量 UI 遮挡冲突的回归用例，包括桌面端与
+  移动端，每次如果有 UI 调整都要跑此用例，作为规范维护」）：
+  - 三层检查：z 阶梯逐元素断言（game_table「层级约定」注释的机器守护形态）+
+    七阶段同屏矩阵（发牌→拍卖→点数面板→揭主同屏→扣底→出牌→结算；桌面/手机
+    双口径：相对遮挡、矩形空间冲突、全屏 STOP 输入扫描、关键控件命中测试）+
+    无主印章 z=5 与共享弹窗 z=60 档位锁
+  - run_affected.sh 表现层映射追加本套件（UI 调整自动执行）；coding.md §5 新增
+    「UI 遮挡回归」小节（规范、自建基建、测试纪律与已知基建坑）
+  - 矩阵口径：注入发牌后显式 `_start_deal_animation()` 重播（注入只重置引擎，
+    _ready 自开局已在 spawn 口径播过；重播前须等旧协程走完——共用 active 标志
+    会双重驱动）；庄家取 3 使首叫轮=人类（auction 按 (dealer+1)%4 轮转），
+    人工四连叫分同帧提交，杜绝散落 AI 叫分串场
 
 ## 2026-12-04
 

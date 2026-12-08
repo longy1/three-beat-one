@@ -41,7 +41,7 @@ while IFS= read -r f; do
     core/ai_bidding.gd|core/ai_play.gd|core/ai_policy.gd) add test_ai_policy; add_arch ;;
     core/*.gd) add test_card test_trump test_combo test_follow test_trick test_game test_flow; add_arch ;;  # core 新文件兜底
     # ── 表现层 ──
-    script/table/*.gd|scene/table/*.tscn|script/ui_style.gd) add test_components test_ui; add_arch ;;
+    script/table/*.gd|scene/table/*.tscn|script/ui_style.gd) add test_components test_ui test_ui_occlusion; add_arch ;;
     script/app_settings.gd) add test_components; add_arch ;;
     script/menu/online_menu.gd|scene/menu/online_menu.tscn) add test_online; add_arch ;;
     script/menu/main_menu.gd|scene/menu/main_menu.tscn) add test_ui; add_arch ;;  # 主菜单含「自检」入口

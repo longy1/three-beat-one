@@ -34,7 +34,7 @@
 常用命令（在本仓库根目录执行）：
 
 ```bash
-# 单元/规则测试（顺序全量，约 100s；全部通过退出码 0；当前 14 套件 180 用例，含联机回环与存储套件）
+# 单元/规则测试（顺序全量，约 100s；全部通过退出码 0；当前 15 套件 184 用例，含联机回环与存储套件）
 S:/Program/Godot/Godot_v4.7.2-stable_win64_console.exe --headless --path . -s test/run_tests.gd
 
 # 并行全量（push 前必跑；分片并发墙钟 ~25s，分片数默认 = 逻辑核数封顶 8，可 N=6 覆盖）
@@ -121,8 +121,8 @@ font/     NotoSansSC-Regular.subset.otf（中文子集 ~1.9MB，字集=源码递
 theme/    default.tres（项目默认字体主题，project.godot gui/theme/custom 引用）
 tool/     subset_font.py（字体子集化脚本；文案新增字符后重跑）
 test/     test_framework.gd + test_base.gd/ui_test_base.gd（共享基类）+ suite_registry.gd（套件注册单一事实源）
-          + test_*.gd（14 套件 180 用例，含 test_architecture.gd 架构守护、test_online.gd 联机回环、
-          test_store.gd 存储套件）+ run_tests.gd + smoke_ui.gd
+          + test_*.gd（15 套件 184 用例，含 test_architecture.gd 架构守护、test_online.gd 联机回环、
+          test_store.gd 存储套件、test_ui_occlusion.gd UI 遮挡回归（桌面+手机七阶段矩阵，UI 调整必跑））+ run_tests.gd + smoke_ui.gd
           + calibrate_bidding.gd（叫分校准工具，独立 -s 入口）
           + calibrate_play.gd（出牌策略蒙特卡洛 A/B 台架，同种子配对对照，独立 -s 入口）
 doc/      三打哈规则.md（唯一规则依据）、三打哈-Godot工程计划.md、重构规范.md、coding.md（编码规范，编码时查阅）、update.md（代码变更史归档）
@@ -392,3 +392,14 @@ build/    导出产物（不入库；_font_src/ 为字体源本地缓存；导�
   BidCenterLabel**（z=0 场景件被运行时后挂的牌堆压住）→ tscn 提 z=1；其余同屏对
   均有显式 z（气泡 4/印章 5/弹层 10/动画牌 42/弹窗皇冠揭主 60）或时序错开
   （结算面板先隐藏再开局、出牌区在牌堆淡出后才有牌）
+- **UI 遮挡回归套件（2026-12-08，用户要求「搭建全量 UI 遮挡冲突回归用例，桌面+移动
+  端，每次 UI 调整都要跑，作为规范维护」）**：test_ui_occlusion.gd（4 用例，已入
+  suite_registry 与 run_affected 表现层映射——**任何 UI 调整自动随 run_affected
+  执行**）。三层：z 阶梯逐元素锁定（= game_table「层级约定」注释的机器守护形态）/
+  七阶段同屏矩阵（发牌→拍卖→点数面板→揭主同屏→扣底→出牌→结算；桌面+手机各一遍；
+  相对遮挡 + 矩形空间冲突 + 全屏 STOP 输入扫描 + 关键控件命中测试）/ 印章与共享
+  弹窗档位锁。测试基建自持：有效 z 链式累加、先序 DFS 定同 z 绘制序、顶命中取
+  (z, DFS) 最大；纪律同控制器（注入发牌后显式 _start_deal_animation 重播且先等旧
+  协程走完——共用 active 标志会双重驱动；庄家取 3 使首叫轮=人类，杜绝散落 AI 叫分
+  串场）。坑：Rect2 无 is_empty/offset；协程中途脚本错误静默中止剩余断言（框架
+  弱点已在 TODO）
