@@ -15,12 +15,14 @@ extends RefCounted
 ## 控制器先做一次测量渲染并隐藏，动画结束回调里重渲放行；不复制布局数学，
 ## 单一事实源仍是 HandArea._do_render [码4]）。
 ## speed 为时长缩放（UI 测试调大以加速）；场景退出/清理时安全早退（[构3.3]）。
-## play_cards_entry 为同款入场的复用入口（底牌入手：给定牌飞入各自测量位）。
+## play_cards_entry 为底牌入手入口（最终位原地整组淡入 + 选中态，与发牌逐张
+## 下落抓牌区分）。
 
 
 const TICK := 0.2          ## 发牌节拍：每张约 0.2 秒一张
 const ENTRY_DROP := 0.7    ## 入场起点：汇聚槽位上方 70% 牌高
 const ENTRY_DUR := 0.18    ## 单张入场时长（下落 + 淡入并行；≤ TICK，落定后下一张才起跳）
+const KITTY_FADE_DUR := 0.3  ## 底牌入手时长（最终位原地整组淡入，无下落无错峰）
 const CLUMP_DELAY := 0.25  ## 到齐后收拢前的停顿
 const COLLAPSE_DUR := 0.4  ## 收拢时长
 const EXPAND_DUR := 0.55   ## 展开时长（各牌同长平移，同时起步同时到位）
@@ -164,11 +166,11 @@ func play(root: Control, hand_area: HandArea, my_hand: Array,
 		_on_done.call()
 
 
-## 给定牌的 stagger 入场（底牌入手，与发牌同款入场机制）：前提 = 控制器已完成
-## 含这些牌的真实渲染（最终位 = HandArea 测量位，其余手牌已在最终位置）并隐藏
-## 其真实控件；这些牌自各自测量位上方 70% 牌高处下落 + 淡入错峰飞入（selected =
-## 入场牌带选中视觉——底牌入手即预选，动画牌同态保证落位零跳变），结束清场并
-## 回调放行（控制器重渲收敛到引擎权威状态）。
+## 底牌入手（区别于发牌抓牌的原地整组淡入）：前提 = 控制器已完成含这些牌的真实
+## 渲染（最终位 = HandArea 测量位，其余手牌已在最终位置）并隐藏其真实控件；这些
+## 牌在各自最终位【原地同时淡入】——无下落起点、无逐拍错峰（底牌是一组带选中态
+## 的整体入手，与发牌逐张下落抓牌的节奏区分；selected = 入手牌带选中视觉——底牌
+## 入手即预选，淡入即选中态），结束清场并回调放行（控制器重渲收敛到引擎权威状态）。
 func play_cards_entry(root: Control, hand_area: HandArea, cards: Array,
 		on_done: Callable, selected := false) -> void:
 	clear()
@@ -199,17 +201,16 @@ func play_cards_entry(root: Control, hand_area: HandArea, cards: Array,
 		if selected:
 			w.set_selected(true)
 		var slot: Vector2 = _clump_target(positions, card, i)
-		w.position = slot - card_size / 2.0 - Vector2(0.0, card_size.y * ENTRY_DROP)
+		w.position = slot - card_size / 2.0  # 原地：起点即最终位（无下落）
 		_clump_holder.add_child(w)
 		_clump.append(w)
 		_clump_cards.append(card)
 		_clump_slots.append(slot)
-	for i in n:
-		if not _guard():
-			return
-		_enter_card(root, _clump[i], _clump_slots[i], card_size)
-		if i < n - 1:
-			await tree.create_timer(TICK / speed).timeout
+	# 整组同时淡入（发牌是逐张下落抓牌；底牌一组牌同起同落即「翻开并入手中」）
+	for w in _clump:
+		var tw := root.create_tween()
+		tw.tween_property(w, "modulate:a", 1.0, KITTY_FADE_DUR / speed)
+	await tree.create_timer(KITTY_FADE_DUR / speed).timeout
 	if not _guard():
 		return
 	clear()

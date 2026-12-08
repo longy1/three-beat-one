@@ -22,6 +22,15 @@
     并让顶面花纹随动），顶张淡出机制废除（DECK_REMOVE_FADE 删除），发完保留
     DECK_KEEP_LAYERS 2 层薄摞至 fade_deck；`_deck_backs` 控件数组退役为
     `_deck_layers` 整数
+- **底牌入手改原地整组淡入（区别发牌抓牌）**
+  （`script/table/deal_animator.gd`、`script/table/game_table.gd`；用户需求
+  「底牌进入手牌的动画要区别抓牌动画——底牌入手后默认选中、终点位置不同；
+  所有入手效果应是淡入不是淡出」；初版复用发牌下落入场，半透明牌自手牌上方
+  飘落压在已有牌上，观感近「淡出」）：
+  - `play_cards_entry` 由复用发牌「自测量位上方 70% 牌高下落 + 淡入错峰逐拍
+    飞入」改为各牌最终位原地整组同时淡入（KITTY_FADE_DUR 0.3s；无下落起点、
+    无逐拍错峰）；选中态自淡入即呈现（动画牌 `selected=true` 不变）
+  - 发牌抓牌路径不变（逐张下落 + 淡入 stagger 仍为抓牌专属节奏）
 
 ## 2026-12-04
 

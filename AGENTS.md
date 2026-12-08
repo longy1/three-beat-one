@@ -371,3 +371,11 @@ build/    导出产物（不入库；_font_src/ 为字体源本地缓存；导�
   DECK_KEEP_LAYERS 2 层薄摞至 fade_deck；z 序与树序约定不变（test_ui 牌堆树序/
   转交断言原样通过）；窗口化抓帧三态同位对比验收（收缩方向 = 底边固定顶面下沉，
   build/anim_capture/deck3_states.png，临时脚本不入库）
+- **底牌入手改原地整组淡入（2026-12-08，用户需求「底牌入手动画要区别抓牌动画
+  ——默认选中态、终点位置不同；所有入手效果应是淡入不是淡出」）**：
+  `DealAnimator.play_cards_entry` 由复用发牌的「自测量位上方 70% 牌高下落 + 淡入
+  逐拍错峰」改为**各自最终位原地整组同时淡入**（KITTY_FADE_DUR 0.3s，无下落起点、
+  无逐拍错峰）——发牌逐张下落 = 抓牌节奏专属；底牌一组带选中框同起同落 =
+  「翻开并入手中」，淡入即选中态；落位与预选态断言不变（test_kitty_preselected_
+  after_flip 原样通过）；窗口化逐帧验收（build/anim_capture/kitty_montage2.png，
+  临时脚本不入库）
