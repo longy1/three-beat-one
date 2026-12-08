@@ -75,7 +75,7 @@ func play(root: Control, hand_area: HandArea, my_hand: Array,
 	# （叫主点数面板/底牌面板/历史牌堆弹层等）——层级抬高会遮挡叫主按钮（用户报告）
 	var deck_center: Vector2 = UiStyle.table_center(root) * root.size
 	_deck_stack = DeckStackView.new(DECK_VISUAL)
-	_deck_stack.position = deck_center - _deck_stack.size / 2.0
+	_deck_stack.position = deck_center - _deck_stack.bottom_center()  # 底层牌心锚定牌桌中央
 	root.add_child(_deck_stack)
 	_deck_layers = DECK_VISUAL
 	_deck_accum = 0.0
@@ -354,6 +354,11 @@ class DeckStackView:
 	## 顶面（唯一露花纹的牌背）左上角：底层恒定，层数减少即逐拍向底层下沉
 	func _top_origin() -> Vector2:
 		return _base_origin - EDGE * float(layers - 1)
+
+	## 底层牌心（贴桌锚）：控制器以它对齐牌桌中央——整摞自中央向右上伸展，
+	## 发牌减层时顶面向中央下沉，发完的底牌薄摞恰好停在牌桌中央（锚底不锚顶）
+	func bottom_center() -> Vector2:
+		return _base_origin + card_size / 2.0
 
 	func _draw() -> void:
 		var top := _top_origin()

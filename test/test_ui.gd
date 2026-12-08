@@ -188,6 +188,11 @@ func test_trump_rank_picker_shows_all_ranks(test) -> void:
 		var deck: Control = table._deal_animator._deck_stack
 		test.check(deck != null and deck.z_index == 0 and deck.get_index() < panel.get_index(),
 			"中央牌堆树序低于叫主点数面板（只比桌面高一层）")
+		# 底层牌心锚定主牌桌十字中心（用户定夺锚底不锚顶：发完的底牌薄摞停在中央）
+		if deck != null:
+			var anchor: Vector2 = UiStyle.table_center(table) * table.size
+			test.check((deck.position + deck.bottom_center()).distance_to(anchor) < 0.5,
+				"牌堆底层牌心钉在主牌桌十字中心")
 	table._submit_human_trump(Card.RANK_9)
 	await tree_pause()
 	test.eq(eng.phase, Phase.DISCARD, "选择后进入扣底")

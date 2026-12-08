@@ -828,6 +828,10 @@ func _clear_trick_area() -> void:
 ## 与 PileViewer 弹层/ResultPanel 同口径；StyleBoxFlat 半字号留空（最大字号 14 → 8）。
 ## 层级约定：z_index=1 只比桌面（出牌区 z=0）高一层，不遮历史/牌堆弹层（z=10）
 ## 与结算面板——z_index 只影响绘制不影响输入命中，弹层靠树序后置天然优先接收点击。
+## 全桌 z 阶梯（z=0 层内靠树序）：桌面/出牌区 = 0 → 中央牌堆 = 0（运行时后挂，
+## 压过同 z 场景件）→ 中央叫分文本 BidCenterLabel = 1（拍卖期与牌堆同屏，须浮于
+## 牌堆之上）→ 底牌展示 = 1 → 叫分气泡 = 4 → 无主印章 = 5 → 历史/牌堆弹层 = 10 →
+## 发牌/底牌动画牌 = 42 → 大厅面板 = 50 → 弹窗/皇冠/揭主飞牌 = 60
 func _show_bottom_cards() -> void:
 	_clear_bottom_cards()
 	var panel := PanelContainer.new()
