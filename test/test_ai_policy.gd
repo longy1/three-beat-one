@@ -320,6 +320,25 @@ func test_defender_discard_clears_weak_suits_first(test) -> void:
 	test.eq(AiPlay.build_discard(hand, trump, 4), [hand[3], hand[2], hand[5], hand[4]], "中性 ♥ 次之（♥8 先于 ♥J）")
 	test.eq(AiPlay.build_discard(hand, trump, 5), [hand[3], hand[2], hand[5], hand[4], hand[1]], "强门最后从小牌 ♦8 动起（♦A 压轴）")
 
+## 回归（用户报告）：mate_void 降档曾把带分主牌（K/10）排进零损失档——垫牌时
+## 主牌大分牌抢在真实副牌之前被垫出；且降档对庄家也生效（闲家无主公示反而让
+## 庄家垫掉自己的必胜赢张）。修复：降档仅闲家生效 + 降档主牌独立档（排真实副牌
+## 之后：小主牌按点数/牌力升序先垫、10 分大分牌压轴）
+func test_mate_void_dump_keeps_big_trumps(test) -> void:
+	var trump := TrumpInfo.new(Card.Suit.SPADE, Card.RANK_9)
+	# 主牌 ♠K（10 分）/♠5（5 分）；副牌 ♥A（无分）/♥5（5 分）/♣10（10 分）
+	var hand := [C(Card.Suit.SPADE, Card.RANK_K, 0), C(Card.Suit.SPADE, Card.RANK_5, 0),
+		C(Card.Suit.HEART, Card.RANK_A, 0), C(Card.Suit.HEART, Card.RANK_5, 0),
+		C(Card.Suit.CLUB, Card.RANK_10, 0)]
+	# 闲家（mate_void）：其它副牌先行（♥A 无分 → ♥5/♣10 分牌），小主牌 ♠5 次之，♠K 压轴
+	test.eq(AiPlay.build_discard(hand, trump, 1, false, [], [], true, true), [hand[2]],
+		"mate_void 首垫其它副牌（不掉主牌 K）")
+	test.eq(AiPlay.build_discard(hand, trump, 4, false, [], [], true, true),
+		[hand[2], hand[1], hand[3], hand[4]], "mate_void 垫序=无分→5 分小主牌→副牌，♠K 压轴")
+	# 庄家（for_defender=false）：主牌永不降档——垫的全是副牌，♠K/♠5 留到最后
+	test.eq(AiPlay.build_discard(hand, trump, 3, false, [], [], true, false),
+		[hand[2], hand[3], hand[4]], "庄家垫牌不掉主牌（闲家无主公示时主牌恰是赢张）")
+
 
 ## 捕获门（用户口径「主花色」）：每家闲家认本家最强副花色（顶 ≥K）为捕获门，
 ## 垫牌留牌优先级高于其它所有副花色——门内顶张压轴、门内分牌随顶张保留，
@@ -463,7 +482,7 @@ func test_defender_mate_void_demotes_trump_points(test) -> void:
 	# 垫牌档位：主5 降为可垫档先出（旧行为垫 ♥5），♥K 大牌压轴
 	var hand9 := [C(Card.Suit.SPADE, Card.RANK_5, 0), C(Card.Suit.HEART, Card.RANK_5, 0),
 		C(Card.Suit.HEART, Card.RANK_K, 0)]
-	var d9 := AiPlay.build_discard(hand9, trump, 2, false, [], [], true)
+	var d9 := AiPlay.build_discard(hand9, trump, 2, false, [], [], true, true)
 	test.eq(d9, [hand9[0], hand9[1]], "队友无主：主5 降为可垫档先出，♥K 大牌压轴")
 	# 无分大牌主不降档：♠A 照旧最后保留
 	var hand10 := [C(Card.Suit.SPADE, Card.RANK_A, 0), C(Card.Suit.HEART, Card.RANK_5, 0),
