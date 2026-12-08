@@ -65,6 +65,27 @@
   - 动画牌终点解析式直落**选中位** = 平齐位 − 20% 牌高（SELECT_LIFT_RATIO），
     自选中位上方 30% 牌高（KITTY_ENTRY_DROP 新常量）整组同时下落渐入
     （TRANS_CUBIC/EASE_OUT + 淡入并行）；终点与重渲后的选中布局逐像素一致
+- **底牌入手改直接驱动真实手牌控件（插入途中遮挡即正确）**
+  （`script/table/deal_animator.gd`、`script/table/hand_area.gd`、
+  `script/table/game_table.gd`、`test/test_ui_occlusion.gd`、`test/test_ui.gd`；
+  用户需求「插入过程中就要与其它牌形成正确的遮挡关系，而不是完全进入之后再
+  调整遮挡」）：
+  - `play_cards_entry` 不再建 z=42 换装容器（动画牌整批盖住手牌、落定重渲才修正
+    遮挡），改为直接 tween 真实手牌控件——树序即最终遮挡关系；`HandArea` 新增
+    `card_widget` 访问器、`select_cards(cards, animate_lift := false)`（选中态先行、
+    不启动上浮 tween），`set_cards_visible` API 移除（唯一调用方消失）
+  - 控制器 `_start_kitty_entry` 选中先行（原「选中后置」次序废除——真实控件被
+    动画后，选中只差边框、运动全由入场接管）
+  - 遮挡回归套件 P4 断言改「无换装容器 + 底牌动画牌树序=最终遮挡关系」；
+    test_two_finger 补等 `_deal_active` 清零（固定停等在负载下不足）
+- **牌堆层板去米白改蓝系**
+  （`script/table/deal_animator.gd`；用户问「牌堆底部为什么有一小块显眼的白色
+  区域，牌背应该没有白色区域的」——初版层板用米白「纸边色」（0.93,0.91,0.85），
+  在牌背正下方累积成高亮楔形、读作牌背渲染出了白色）：
+  - 层板填充改牌背深蓝随深度压暗（DEPTH_DARKEN 0.035→0.045，越深越暗 = 厚度
+    阴影），层间以亮蓝细线分界（SLAB_BORDER 新常量）——整摞蓝色系无白色侧面，
+    底部近白像素统计 263→0
+
 - **新增 UI 遮挡冲突回归套件（test/test_ui_occlusion.gd，4 用例；桌面+手机全量）**
   （`test/test_ui_occlusion.gd`、`test/suite_registry.gd`、`test/run_affected.sh`、
   `doc/coding.md` §5；用户要求「搭建全量 UI 遮挡冲突的回归用例，包括桌面端与

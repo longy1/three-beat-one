@@ -259,7 +259,9 @@ func consume_selected(cards: Array) -> void:
 
 ## 编程式选中一组牌（如庄家翻底后预选底牌 8 张，便于观察与直接扣回）。
 ## 走与点选相同的上限规则（扣底模式 8 张封顶）；仅选牌模式下可用。
-func select_cards(cards: Array) -> void:
+## 批量选中（底牌入手即预选）。animate_lift=false：只置边框与选中集合、不启动
+## 上浮缓动——运动由底牌入手 tween 一站式接管（直接驱动真实控件）
+func select_cards(cards: Array, animate_lift := true) -> void:
 	if select_mode == "":
 		return
 	for c in cards:
@@ -268,7 +270,7 @@ func select_cards(cards: Array) -> void:
 		if select_mode == "discard" and selected.size() >= GameEngine.BOTTOM_SIZE:
 			break
 		selected.append(c)
-		_apply_card_visual(c, true)
+		_apply_card_visual(c, true, animate_lift)
 	selection_changed.emit(selected.size())
 
 
@@ -300,13 +302,9 @@ func set_widgets_visible(v: bool) -> void:
 			widget.modulate.a = 1.0 if v else 0.0
 
 
-## 指定牌的显隐（底牌入手动画期间只隐藏底牌真实控件，其余手牌保持可见；
-## 动画结束由控制器重渲放行）
-func set_cards_visible(cards: Array, v: bool) -> void:
-	for c in cards:
-		var widget = _widgets.get(c)
-		if widget != null and is_instance_valid(widget):
-			widget.modulate.a = 1.0 if v else 0.0
+## 指定牌的真实控件（底牌入手动画直接驱动真实控件——树序即最终遮挡关系）
+func card_widget(card: Card) -> CardWidget:
+	return _widgets.get(card)
 
 
 ## 虚线框显隐（发牌动画期间隐藏：汇聚/收拢/展开阶段牌尚未分区排序，框位与牌
@@ -448,12 +446,13 @@ func _toggle_select(card: Card) -> void:
 
 
 ## 精准更新一张牌的选中视觉（金边即时 + 上浮 20% 走短促缓动），不重建整排手牌
-func _apply_card_visual(card: Card, sel: bool) -> void:
+func _apply_card_visual(card: Card, sel: bool, animate_lift := true) -> void:
 	var widget: CardWidget = _widgets.get(card)
 	if widget == null:
 		return
 	widget.set_selected(sel)
-	_animate_lift(widget, sel)
+	if animate_lift:
+		_animate_lift(widget, sel)
 
 
 ## 选中上浮/落下的滑动动画（取代瞬移，增强手感）：position:y 由当前高度缓动到

@@ -249,9 +249,22 @@ func _run_matrix(test, table, mobile: bool) -> void:
 	var bottom_cards: Control = table.trick_area.get_node_or_null("BottomCards")
 	test.check(bottom_cards != null and bottom_cards.is_visible_in_tree()
 		and _eff_z(bottom_cards) == 1, "P4 翻底浮层可见且 z=1")
-	clump = table._deal_animator._clump_holder  # 重取：P1 批次已随发牌动画结束释放
-	test.check(clump != null and _eff_z(clump) == 42 and _eff_z(clump) > _eff_z(bottom_cards),
-		"P4 底牌动画牌 z=42 压住翻底浮层（z=1）")
+	# 底牌入手直接驱动真实手牌控件（无高 z 换装容器）：树序=最终遮挡关系——
+	# 动画中的底牌按最终 x 序后绘于左邻之上（插入途中遮盖即正确）
+	clump = table._deal_animator._clump_holder
+	test.check(clump == null, "P4 底牌入手无高 z 换装容器（直接驱动真实控件）")
+	var kitty_ws: Array = []
+	for c in eng.kitty:
+		var w: CardWidget = table.hand_area.card_widget(c)
+		if w != null:
+			kitty_ws.append(w)
+	if kitty_ws.size() >= 2:
+		kitty_ws.sort_custom(func(a, b): return a.position.x < b.position.x)
+		var order := _draw_order(table)
+		var ileft: int = order.find(kitty_ws[0])
+		var iright: int = order.find(kitty_ws[kitty_ws.size() - 1])
+		test.check(ileft != -1 and iright != -1 and ileft < iright,
+			"P4 底牌动画牌树序=最终遮挡关系（右牌后绘于上，插入途中即正确）")
 	test.check(_eff_z(table._trump_reveal._card_widget) > _eff_z(bottom_cards)
 		and _eff_z(table._crown_anim._crown) > _eff_z(bottom_cards),
 		"P4 揭主飞牌/皇冠压住翻底浮层（z=60 > z=1）")

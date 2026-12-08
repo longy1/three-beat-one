@@ -278,16 +278,16 @@ func _on_deal_done() -> void:
 		_on_auction_required(engine.auction.turn)
 
 
-## 底牌入手动画（整组自选中位上方渐入、直落预计算的选中位）：上面的整排重渲已把
-## 其余手牌瞬时归到含底牌 8 张的最终布局，此处隐藏底牌真实控件并先起动画——在
-## 平齐位测量（选中尚未置入，无上浮进行中），动画牌终点按解析式直落「选中位」
-## （平齐位 − 上浮 20% 牌高）；选中后置（select_cards 在动画起跳后调用），选中
-## 上浮只发生在已隐藏的真实控件上——先平齐再选中的跳变消除，落位零跳变；期间
-## 复用 _deal_active 挂起 _render_hand，结束回调放行真实渲染统一收敛（期间若有
-## 提交/重渲被挂起，此处一并落到引擎权威状态）
+## 底牌入手动画（整组自选中位上方渐入、直落预计算的选中位；动画直接驱动真实
+## 手牌控件——树序即最终遮挡关系，下降全程与邻牌遮盖已正确，无独立高 z 容器、
+## 无落定后重渲换装）：上面的整排重渲已把含底牌的手牌归到最终布局，选中态先行
+## （select_cards 不带动画：边框+集合+计数，上浮运动由入场 tween 一站式接管，
+## 终点 = 平齐位 − 上浮 20% 牌高）；期间复用 _deal_active 挂起 _render_hand，
+## 结束回调放行真实渲染统一收敛（期间若有提交/重渲被挂起，此处一并落到引擎
+## 权威状态）
 func _start_kitty_entry() -> void:
 	_deal_active = true
-	hand_area.set_cards_visible(engine.kitty, false)
+	hand_area.select_cards(engine.kitty, false)
 	_deal_animator.play_cards_entry(self, hand_area, engine.kitty, _on_kitty_entry_done, true)
 
 
@@ -445,12 +445,9 @@ func _on_discard_required(seat: int) -> void:
 		_show_discard_bar()
 		_show_bottom_cards()
 		_render_hand()
-		# 底牌 8 张入手即预选：动画先起（平齐位测量 + 隐藏真实控件），选中后置——
-		# 上浮只发生在已隐藏的真实控件上，动画牌直落「选中位」（平齐位 − 上浮
-		# 20% 牌高），终点与重渲后的选中布局逐像素一致（先平齐再选中的跳变消除）。
-		# 入手即选中方便观察牌面，可直接确认扣回或调整
+		# 底牌 8 张入手即预选（选中态由 _start_kitty_entry 先行置入）：方便观察
+		# 牌面，可直接确认扣回或调整
 		_start_kitty_entry()
-		hand_area.select_cards(engine.kitty)
 	else:
 		action_bar.reset()
 		hint_label.text = "等待 %s 扣底…" % seat_names[seat]

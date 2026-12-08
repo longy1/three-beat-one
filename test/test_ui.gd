@@ -623,8 +623,9 @@ func test_mobile_trump_reveal_lands_bar_slot(test) -> void:
 	await tree.process_frame
 	_deal(table.engine, 0)
 	var deadline := Time.get_ticks_msec() + 8000
+	var loop: SceneTree = Engine.get_main_loop()
 	while table._deal_active and Time.get_ticks_msec() < deadline:
-		await tree.process_frame
+		await loop.process_frame
 	table._trump_reveal.fly_duration = 0.5  # 本用例用真实时长观察飞行起点
 	for s in [1, 2, 3]:
 		table.engine.submit_bid(s, GameEngine.BID_PASS)
@@ -664,8 +665,9 @@ func test_deal_animation_lifecycle(test) -> void:
 	test.check(table._deal_active and table._deal_animator.active, "开局即处于发牌动画中")
 	var tree: SceneTree = Engine.get_main_loop()
 	var deadline := Time.get_ticks_msec() + 8000
+	var loop: SceneTree = Engine.get_main_loop()
 	while table._deal_active and Time.get_ticks_msec() < deadline:
-		await tree.process_frame
+		await loop.process_frame
 	test.check(not table._deal_active, "动画结束（放行真实渲染）")
 	var widgets := 0
 	for c in table.hand_area.get_children():
@@ -700,8 +702,9 @@ func test_deal_animation_hides_frames(test) -> void:
 	test.eq(visible_frames.call(), 0, "发牌动画期间虚线框整体隐藏")
 	var tree: SceneTree = Engine.get_main_loop()
 	var deadline := Time.get_ticks_msec() + 8000
+	var loop: SceneTree = Engine.get_main_loop()
 	while table._deal_active and Time.get_ticks_msec() < deadline:
-		await tree.process_frame
+		await loop.process_frame
 	test.check(visible_frames.call() >= 1, "排序完成后虚线框随真实渲染展现")
 	await _release_table(table)
 
@@ -743,8 +746,9 @@ func test_bid_bubbles_replace_seat_status(test) -> void:
 	test.check(not dealer_bubble.visible, "发牌动画期间底叫 130 气泡挂起")
 	var tree: SceneTree = Engine.get_main_loop()
 	var deadline := Time.get_ticks_msec() + 8000
+	var loop: SceneTree = Engine.get_main_loop()
 	while table._deal_active and Time.get_ticks_msec() < deadline:
-		await tree.process_frame
+		await loop.process_frame
 	# 排序完成 → 拍卖呈现放行：底叫 130 气泡出现；姓名版不再显示叫分
 	test.check(dealer_bubble.visible and dealer_bubble._label.text == "130",
 		"排序完成后庄家底叫 130 气泡")
@@ -806,6 +810,12 @@ func test_two_finger_tap_plays_selection(test) -> void:
 	for i in range(8):
 		table.hand_area.selected.append(hand[hand.size() - 1 - i])
 	table._submit_human_discard()
+	# 底牌入手动画（直接驱动真实控件）结束 + 重渲收敛后再做手势（负载下帧拉长，
+	# 固定 0.05s 的 tree_pause 不够——补等 _deal_active 清零，与手机流用例同款纪律）
+	var deadline := Time.get_ticks_msec() + 8000
+	var loop: SceneTree = Engine.get_main_loop()
+	while table._deal_active and Time.get_ticks_msec() < deadline:
+		await loop.process_frame
 	await tree_pause()
 	test.eq(int(eng.phase), int(Phase.TRICKS), "进入出牌阶段（人类领出）")
 	# 选中 1 张作为领出
@@ -970,8 +980,9 @@ func test_mobile_layout_mode(test) -> void:
 	test.eq(table._bid_bubbles.max_size, Vector2(360, 130), "气泡尺寸上限切手机 360×130")
 	# 手机模式发牌/渲染链路照常：动画完成 → 19 张真实牌面、无渲染挂起
 	var deadline := Time.get_ticks_msec() + 8000
+	var loop: SceneTree = Engine.get_main_loop()
 	while table._deal_active and Time.get_ticks_msec() < deadline:
-		await tree.process_frame
+		await loop.process_frame
 	var widgets := 0
 	for c in table.hand_area.get_children():
 		if c is CardWidget and not c.is_queued_for_deletion():
@@ -1054,8 +1065,9 @@ func test_mobile_mode_switch_midgame(test) -> void:
 	await tree.process_frame
 	_deal(table.engine, 0)
 	var deadline := Time.get_ticks_msec() + 8000
+	var loop: SceneTree = Engine.get_main_loop()
 	while table._deal_active and Time.get_ticks_msec() < deadline:
-		await tree.process_frame
+		await loop.process_frame
 	# 手机态：弹层锚居屏幕正中（档案重锚，非 setup 烘焙值）
 	test.check(is_equal_approx(float(table._trick_history.popup.anchor_left), 0.5),
 		"手机态历史弹层锚居屏幕正中")
@@ -1286,8 +1298,9 @@ func test_mobile_play_interaction_flow(test) -> void:
 	await tree.process_frame
 	_deal(table.engine, 0)
 	var deadline := Time.get_ticks_msec() + 8000
+	var loop: SceneTree = Engine.get_main_loop()
 	while table._deal_active and Time.get_ticks_msec() < deadline:
-		await tree.process_frame
+		await loop.process_frame
 	# 拍卖：庄家 0 号位底叫 130 由引擎自动完成，三家过 + 人类过 → 0 号位定庄叫主
 	for s in [1, 2, 3]:
 		table.engine.submit_bid(s, GameEngine.BID_PASS)
