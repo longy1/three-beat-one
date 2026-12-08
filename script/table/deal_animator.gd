@@ -1,10 +1,10 @@
 class_name DealAnimator
 extends RefCounted
-## 发牌动画（表现层，不阻塞对局逻辑）：开局牌桌中央出现斜透视牌堆——顶面是唯一
-## 露花纹的牌背（复用牌背花纹子件，与手牌背面同版式），其余视觉层只露斜向错位的
-## 纸边厚度（越深越暗，整摞微倾 + 桌面软投影；整副 84 张 [规1] 映射 DECK_VISUAL
-## 层），逐拍一张一张发牌——每拍约 0.2 秒，牌堆自深处减层（四家各 1 张，只减层
-## 不重排、顶面恒定；84 张游戏牌按比例映射视觉层数，零头进累加器），自己手牌多
+## 发牌动画（表现层，不阻塞对局逻辑）：开局牌桌中央出现斜二测牌堆——顶面是唯一
+## 露花纹的牌背（复用牌背花纹子件，与手牌背面同版式），其余视觉层只露沿 45° 斜轴
+## 错位的纸边厚度（越深越暗 + 桌面软投影；整副 84 张 [规1] 映射 DECK_VISUAL 层），
+## 逐拍一张一张发牌——每拍约 0.2 秒，牌堆自顶端减层（四家各 1 张，最底层贴桌恒定、
+## 顶面逐拍下沉；84 张游戏牌按比例映射视觉层数，零头进累加器），自己手牌多
 ## 一张（在汇聚槽翻正面，自槽位上方约 70% 牌高处下落 + 淡入入场，各拍错峰起跳即
 ## stagger；按发牌顺序排成紧凑行），各家座位面板的牌数计数经 on_tick 回调同步
 ## 逐拍增加（无飞行牌）；发完牌堆剩底牌 8 张厚度（[规2]）的薄摞保留在场，至庄家
@@ -66,9 +66,9 @@ func play(root: Control, hand_area: HandArea, my_hand: Array,
 		tries += 1
 	if not _guard():
 		return
-	# 中央牌堆：斜透视薄摞（DeckStackView 单控件整体自绘）——顶面是唯一露花纹的
-	# 牌背，其余层只露斜向错位的纸边厚度；逐拍随发牌自深处减层，发完剩底牌厚度的
-	# 薄摞保留到 fade_deck（拿到底牌）。
+	# 中央牌堆：斜二测薄摞（DeckStackView 单控件整体自绘）——顶面是唯一露花纹的
+	# 牌背，其余层只露沿 45° 斜轴错位的纸边厚度；发牌自顶端减层（底层贴桌恒定、
+	# 顶面逐拍下沉），发完剩底牌厚度的薄摞保留到 fade_deck（拿到底牌）。
 	# z 保持默认 0：凭树序（后于场景节点加入）只比桌面高一层，低于一切后加弹层
 	# （叫主点数面板/底牌面板/历史牌堆弹层等）——层级抬高会遮挡叫主按钮（用户报告）
 	var deck_center: Vector2 = UiStyle.table_center(root) * root.size
@@ -120,8 +120,8 @@ func play(root: Control, hand_area: HandArea, my_hand: Array,
 		_enter_card(root, _clump[i], _clump_slots[i], card_size)
 		if on_tick.is_valid():
 			on_tick.call(i + 1)
-		# 牌堆厚度随发牌减少：每拍四家各 1 张（共 4 张厚度），只减层不重排（顶面
-		# 恒定、深处纸边逐拍消失）；发完剩 DECK_KEEP_LAYERS 层薄摞保留到 fade_deck
+		# 牌堆厚度随发牌减少：每拍四家各 1 张（共 4 张厚度），只减层不重排（底层
+		# 贴桌恒定、顶面逐拍下沉）；发完剩 DECK_KEEP_LAYERS 层薄摞保留到 fade_deck
 		var target: int = DECK_TOTAL - int(round(
 			float(DECK_TOTAL - DECK_KEEP) * (i + 1) / float(n)))
 		_shrink_deck_to(target)
@@ -240,8 +240,8 @@ func _clump_target(positions: Dictionary, card: Card, idx: int) -> Vector2:
 
 
 ## 牌堆收缩到目标厚度（游戏牌张数 → 视觉层按比例换算，零头进累加器）：
-## 只减层不重排——顶面（唯一露花纹的牌背）恒定不动，深处纸边逐拍消失，
-## 整摞向顶面收薄；发完剩 DECK_KEEP_LAYERS 层薄摞在场
+## 只减层不重排——最底层（贴桌）恒定不动，顶面（唯一露花纹的牌背）随减层
+## 逐拍下沉，整摞向下落薄；发完剩 DECK_KEEP_LAYERS 层薄摞在场
 func _shrink_deck_to(target: int) -> void:
 	_deck_accum += float(_deck_thickness - target) * float(DECK_VISUAL) / float(DECK_TOTAL)
 	_deck_thickness = target
@@ -311,16 +311,15 @@ func clear() -> void:
 	_hand_area = null
 
 
-## 中央牌堆的斜透视绘制（2.5D 薄摞）：顶面 = 唯一露花纹的牌背（复用
-## CardBackPattern 子件，SIZE_NORMAL 基准与手牌背面同版式同密度）；其余层只露
-## 斜向错位（EDGE 左下方向）的纸边厚度，纸边色随深度压暗；整摞轻微倾斜 + 桌面
-## 双层软投影——牌堆是一摞有厚度的牌，不是一排背面。单控件整体自绘：层数变化
-## 只 queue_redraw（无逐层控件），层收缩时顶面恒定、深处纸边逐拍消失。
+## 中央牌堆的斜二测（正面真形 + 45° 厚度轴）薄摞绘制：顶面是唯一露花纹的牌背
+## （复用 CardBackPattern 子件，SIZE_NORMAL 基准与手牌背面同版式同密度），其余层
+## 只露沿斜轴错位的纸边厚度，纸边色随深度压暗；最底层（贴桌）恒定不动——发牌
+## 自顶端抽走、顶面逐拍下沉、整摞向下落薄；桌面双层软投影。单控件整体自绘：
+## 层数变化只 queue_redraw（无逐层控件）。
 class DeckStackView:
 	extends Control
 
-	const EDGE := Vector2(-2.6, 2.1)   ## 相邻层错位向量（斜向透视：往左下露侧面厚度）
-	const TILT_DEG := -4.0             ## 整摞倾斜角（牌堆随手摆放在桌面上的松动感）
+	const EDGE := Vector2(-2.1, 2.1)   ## 斜二测厚度轴：每层沿 45° 斜向错位（下层往左下沉）
 	const MARGIN := 6.0                ## 画布外扩留白（容纳投影软边）
 	const SLAB_RADIUS := 6.0           ## 层板圆角（与卡牌面板同款）
 	const EDGE_COLOR := Color(0.93, 0.91, 0.85)   ## 纸边色（扑克侧面的米白）
@@ -328,53 +327,60 @@ class DeckStackView:
 	const DEPTH_DARKEN := 0.035        ## 每深一层的压暗系数（层间明暗梯度 = 厚度感）
 
 	var card_size := CardWidget.SIZE_NORMAL  ## 顶面尺寸（与手牌背面同款，花纹同密度）
-	var layers := 1:                 ## 当前视觉层数（setter 触发重绘；收缩只减不增）
+	var layers := 1:                 ## 当前视觉层数（setter 触发重绘 + 顶面花纹随动）
 		set(v):
 			layers = v
+			if _pattern != null:
+				_pattern.position = _top_origin()
 			queue_redraw()
 
-	var _top_origin := Vector2.ZERO  ## 顶面左上角（画布内恒定，减层时层板向它收拢）
+	var _base_origin := Vector2.ZERO  ## 最底层（贴桌）左上角：画布内恒定的锚
 	var _pattern: CardWidget.CardBackPattern = null  ## 顶层花纹子件（唯一露背纹处）
 
 	## p_max_layers 决定画布尺寸（容纳整摞最大错位 + 投影留白），构造后恒定
 	func _init(p_max_layers: int) -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var spread := Vector2(-EDGE.x, EDGE.y) * float(p_max_layers - 1)
-		_top_origin = Vector2(MARGIN + spread.x, MARGIN)
-		size = _top_origin + card_size + Vector2(MARGIN, MARGIN)
+		var span := Vector2(absf(EDGE.x), absf(EDGE.y)) * float(p_max_layers - 1)
+		_base_origin = Vector2(MARGIN, MARGIN + span.y)
+		size = card_size + span + Vector2(MARGIN, MARGIN) * 2.0
 		custom_minimum_size = size
-		pivot_offset = size / 2.0  # 倾斜围绕整摞几何中心
-		rotation_degrees = TILT_DEG
 		_pattern = CardWidget.CardBackPattern.new()
 		_pattern.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_pattern.position = _top_origin
 		_pattern.size = card_size
 		add_child(_pattern)
+		layers = p_max_layers  # 走 setter：顶面花纹落位 + 首绘
+
+	## 顶面（唯一露花纹的牌背）左上角：底层恒定，层数减少即逐拍向底层下沉
+	func _top_origin() -> Vector2:
+		return _base_origin - EDGE * float(layers - 1)
 
 	func _draw() -> void:
-		# 整摞当前包围盒（错位向量单调左下：最深纸边左上角 + 顶面右下角即两极）
-		var depth := float(layers - 1)
-		var span := Rect2(_top_origin + EDGE * depth, card_size - EDGE * depth)
+		var top := _top_origin()
+		# 整摞包围盒（顶面右上起、底层贴桌左下止；错位两轴同幅）
+		var d := float(layers - 1)
+		var span_rect := Rect2(Vector2(_base_origin.x, top.y),
+			card_size + Vector2(absf(EDGE.x), absf(EDGE.y)) * d)
 		# 桌面投影：两层低透明圆角矩形叠出软影（落桌的接地感，随减层同步收缩）
 		for i in 2:
 			var shadow := StyleBoxFlat.new()
 			shadow.bg_color = Color(0, 0, 0, 0.11 - 0.05 * i)
 			shadow.set_corner_radius_all(12 + i * 4)
 			var soft := float(MARGIN + i * 4)
-			draw_style_box(shadow, Rect2(span.position - Vector2(soft, soft) + Vector2(3, 5),
-				span.size + Vector2(soft, soft) * 2.0))
-		# 层板自底向顶：深处纸边压暗（层间明暗梯度 = 厚度感），顶面最后画
-		for k in range(layers - 1, 0, -1):
+			draw_style_box(shadow, Rect2(span_rect.position - Vector2(soft, soft) \
+				+ Vector2(3, 5), span_rect.size + Vector2(soft, soft) * 2.0))
+		# 层板自底向顶（j = 距顶面步数，底层贴桌最先画）：斜二测正面真形——每层
+		# 同尺寸圆角矩形沿 45° 斜轴错位，不旋转不剪切，深处纸边压暗
+		for j in range(layers - 1, 0, -1):
 			var slab := StyleBoxFlat.new()
-			slab.bg_color = EDGE_COLOR.darkened(DEPTH_DARKEN * k)
-			slab.border_color = EDGE_BORDER.darkened(DEPTH_DARKEN * k)
+			slab.bg_color = EDGE_COLOR.darkened(DEPTH_DARKEN * j)
+			slab.border_color = EDGE_BORDER.darkened(DEPTH_DARKEN * j)
 			slab.set_border_width_all(1)
 			slab.set_corner_radius_all(int(SLAB_RADIUS))
-			draw_style_box(slab, Rect2(_top_origin + EDGE * float(k), card_size))
+			draw_style_box(slab, Rect2(top + EDGE * float(j), card_size))
 		# 顶面：与手牌背面同款面板（蓝底 + 灰描边圆角），花纹由 CardBackPattern 子件叠加
-		var top := StyleBoxFlat.new()
-		top.bg_color = CardWidget.BACK_COLOR
-		top.border_color = Color(0.5, 0.5, 0.55)
-		top.set_border_width_all(2)
-		top.set_corner_radius_all(int(SLAB_RADIUS))
-		draw_style_box(top, Rect2(_top_origin, card_size))
+		var face := StyleBoxFlat.new()
+		face.bg_color = CardWidget.BACK_COLOR
+		face.border_color = Color(0.5, 0.5, 0.55)
+		face.set_border_width_all(2)
+		face.set_corner_radius_all(int(SLAB_RADIUS))
+		draw_style_box(face, Rect2(top, card_size))
