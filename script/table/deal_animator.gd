@@ -15,14 +15,15 @@ extends RefCounted
 ## 控制器先做一次测量渲染并隐藏，动画结束回调里重渲放行；不复制布局数学，
 ## 单一事实源仍是 HandArea._do_render [码4]）。
 ## speed 为时长缩放（UI 测试调大以加速）；场景退出/清理时安全早退（[构3.3]）。
-## play_cards_entry 为底牌入手入口（最终位原地整组淡入 + 选中态，与发牌逐张
-## 下落抓牌区分）。
+## play_cards_entry 为底牌入手入口（整组自选中位上方渐入、直落预计算的选中上浮位，
+## 与发牌逐张下落抓牌区分）。
 
 
 const TICK := 0.15          ## 发牌节拍：每张约 0.15 秒一张
 const ENTRY_DROP := 0.7    ## 入场起点：汇聚槽位上方 70% 牌高
 const ENTRY_DUR := 0.13    ## 单张入场时长（下落 + 淡入并行；≤ TICK，落定后下一张才起跳）
-const KITTY_FADE_DUR := 0.3  ## 底牌入手时长（最终位原地整组淡入，无下落无错峰）
+const KITTY_FADE_DUR := 0.3  ## 底牌入手时长（整组渐入选中位，同起同落）
+const KITTY_ENTRY_DROP := 0.3  ## 底牌入手起点：选中位上方 30% 牌高
 const CLUMP_DELAY := 0.25  ## 到齐后收拢前的停顿
 const COLLAPSE_DUR := 0.4  ## 收拢时长
 const EXPAND_DUR := 0.55   ## 展开时长（各牌同长平移，同时起步同时到位）
@@ -166,11 +167,13 @@ func play(root: Control, hand_area: HandArea, my_hand: Array,
 		_on_done.call()
 
 
-## 底牌入手（区别于发牌抓牌的原地整组淡入）：前提 = 控制器已完成含这些牌的真实
-## 渲染（最终位 = HandArea 测量位，其余手牌已在最终位置）并隐藏其真实控件；这些
-## 牌在各自最终位【原地同时淡入】——无下落起点、无逐拍错峰（底牌是一组带选中态
-## 的整体入手，与发牌逐张下落抓牌的节奏区分；selected = 入手牌带选中视觉——底牌
-## 入手即预选，淡入即选中态），结束清场并回调放行（控制器重渲收敛到引擎权威状态）。
+## 底牌入手（区别于发牌抓牌的整组渐入，直落预计算的选中位）：前提 = 控制器已完成
+## 含这些牌的真实渲染（平齐测量位 = HandArea 测量位，其余手牌已在最终位置）并隐藏
+## 其真实控件（选中态须由调用方在本调用之后置入——上浮只发生在已隐藏的真实控件上，
+## 测量到的才是平齐位）。终点按解析式提前算成「选中位」= 平齐位 − 上浮
+## 20% 牌高（SELECT_LIFT_RATIO），动画牌自选中位上方 30% 牌高处整组同时渐入
+## （下落 + 淡入并行、同起同落，与发牌逐张下落抓牌区分），终点与重渲后的选中布局
+## 逐像素一致（落位零跳变）；结束清场并回调放行（控制器重渲收敛到引擎权威状态）。
 func play_cards_entry(root: Control, hand_area: HandArea, cards: Array,
 		on_done: Callable, selected := false) -> void:
 	clear()
@@ -188,6 +191,7 @@ func play_cards_entry(root: Control, hand_area: HandArea, cards: Array,
 	if not _guard():
 		return
 	var card_size: Vector2 = hand_area.hand_card_size
+	var lift: float = card_size.y * HandArea.SELECT_LIFT_RATIO if selected else 0.0
 	_clump_holder = Control.new()
 	_clump_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_clump_holder.z_index = 42
@@ -200,16 +204,22 @@ func play_cards_entry(root: Control, hand_area: HandArea, cards: Array,
 		w.modulate.a = 0.0
 		if selected:
 			w.set_selected(true)
-		var slot: Vector2 = _clump_target(positions, card, i)
-		w.position = slot - card_size / 2.0  # 原地：起点即最终位（无下落）
+		# 终点 = 选中位（平齐位 − 选中上浮），起点 = 终点上方 30% 牌高（渐入直落）
+		var slot: Vector2 = _clump_target(positions, card, i) - Vector2(0.0, lift)
+		w.position = slot - card_size / 2.0 \
+			- Vector2(0.0, card_size.y * KITTY_ENTRY_DROP)
 		_clump_holder.add_child(w)
 		_clump.append(w)
 		_clump_cards.append(card)
 		_clump_slots.append(slot)
-	# 整组同时淡入（发牌是逐张下落抓牌；底牌一组牌同起同落即「翻开并入手中」）
-	for w in _clump:
+	# 整组同时下落渐入选中位（同起同落；发牌逐张下落抓牌节奏不变）
+	for i in n:
 		var tw := root.create_tween()
-		tw.tween_property(w, "modulate:a", 1.0, KITTY_FADE_DUR / speed)
+		tw.set_parallel(true)
+		tw.tween_property(_clump[i], "position", \
+			_clump_slots[i] - card_size / 2.0, KITTY_FADE_DUR / speed) \
+			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		tw.tween_property(_clump[i], "modulate:a", 1.0, KITTY_FADE_DUR / speed)
 	await tree.create_timer(KITTY_FADE_DUR / speed).timeout
 	if not _guard():
 		return

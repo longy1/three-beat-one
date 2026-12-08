@@ -55,6 +55,16 @@
   （`script/table/deal_animator.gd`；用户要求「去掉牌堆的牌周围的阴影」）：
   DeckStackView 删除双层软投影绘制与画布投影留白（MARGIN 常量删除），层板 /
   花纹 / 锚底不变（position 以 bottom_center 对齐，屏幕位置不变）
+- **底牌入手改整组渐入直落选中位**
+  （`script/table/deal_animator.gd`、`script/table/game_table.gd`；用户需求
+  「提前计算好底牌被选中后的位置，让底牌从上方渐入直接到达那个位置，而不是先和
+  所有手牌平齐，再重新选中出去」；当日初版整组原地淡入落**平齐位**，动画结束
+  重渲后跳上选中上浮位，正是用户描述的「先平齐再选中出去」跳变）：
+  - 控制器调用次序对调：`_start_kitty_entry`（平齐位测量 + 隐藏真实控件）先于
+    `select_cards`——选中上浮只发生在已隐藏的真实控件上
+  - 动画牌终点解析式直落**选中位** = 平齐位 − 20% 牌高（SELECT_LIFT_RATIO），
+    自选中位上方 30% 牌高（KITTY_ENTRY_DROP 新常量）整组同时下落渐入
+    （TRANS_CUBIC/EASE_OUT + 淡入并行）；终点与重渲后的选中布局逐像素一致
 
 ## 2026-12-04
 
