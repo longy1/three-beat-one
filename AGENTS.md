@@ -409,3 +409,16 @@ build/    导出产物（不入库；_font_src/ 为字体源本地缓存；导�
   协程走完——共用 active 标志会双重驱动；庄家取 3 使首叫轮=人类，杜绝散落 AI 叫分
   串场）。坑：Rect2 无 is_empty/offset；协程中途脚本错误静默中止剩余断言（框架
   弱点已在 TODO）
+- **移动端顶栏主牌改角标 chip（2026-12-09，用户需求「手机端上方主牌不展示完整
+  牌面，仅展示左上方花色+数字，边框保持四面弧形方框」；仅移动分支，桌面不动）**：
+  CardWidget 新增 corner_chip 口径——牌面仅渲染角标内容两行（点数上/花色下、
+  共用竖直中轴、各居半区水平居中，沿用角标字号），王无花色 → 单行「大王/小王」，
+  边框维持圆角方框同 tokens；内容层按显示尺寸原生铺排（不走整卡等比缩放——
+  BAR 档缩放的角标字太小），牌背/占位不适用。呈现差异归 InfoSurface 策略层：
+  trump_corner_chip() 分支查询（桌面 false/手机 true）喂揭主链路——飞牌即 chip
+  （飞行至落位版式连贯，落位经 adopt_trump_widget 增参切 chip）+ MobileTopBar
+  .set_trump 重建路径同口径；桌面信息栏整卡牌面不变。坑：GDScript 三元表达式
+  右值是无类型 Array、不能赋 Array[String]（refresh 中止遗留旧子件，改 append）；
+  测试：chip 组件用例 + 手机落位断言改 chip 口径（含 set_trump 重建路径）+
+  桌面整卡负断言，受影响 64/64 绿，窗口化抓帧双端验收（build/anim_capture/，
+  脚本不入库）

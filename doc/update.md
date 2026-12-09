@@ -8,6 +8,30 @@
 
 ## 2026-12-09
 
+- **移动端顶栏主牌改角标 chip（仅移动分支，桌面整卡不变）**
+  （`script/table/card_widget.gd`、`info_surface.gd`、`trump_reveal.gd`、
+  `game_table.gd`、`mobile/top_bar.gd`、`test/test_components.gd`、
+  `test/test_ui.gd`；用户需求「手机端上方主牌不展示完整牌面，仅展示牌面左上方
+  那部分花色+数字，边框保持四面弧形的方框」）：
+  - CardWidget 新增 corner_chip 属性（setter 即刷）：chip 版式仅渲染角标内容
+    ——点数+花色两行（点数上/花色下、共用竖直中轴、各居半区水平居中，沿用
+    角标字号与红黑着色），王无花色 → 单行「大王/小王」；边框维持圆角方框
+    （与整卡同 tokens）；内容层按显示尺寸原生铺排，不走整卡等比缩放
+    （BAR 档整卡缩放的角标字太小）；牌背/占位不适用
+  - 呈现差异归 InfoSurface 策略层：新增 trump_corner_chip() 分支查询（桌面
+    false/手机 true）；揭主链路 play(...corner_chip)（手机飞牌即 chip，飞行至
+    落位版式连贯、零内容跳变）→ adopt_trump_widget 增 corner_chip 参数落籍切
+    chip；MobileTopBar.set_trump 重建路径（重连快照/守卫重渲）同口径；
+    桌面 set_trump_widget/信息栏整卡不动
+  - 坑：GDScript 三元表达式右值为无类型 Array，不能赋给 Array[String] 变量
+    （refresh 在 chip 分支入口中止、遗留旧子件——已改 append 写法）；test_ui
+    旧断言「落籍内容层等比 0.5」随手机口径改 chip 语义（内容层 ONE + 仅两行）
+  - 测试：新增 test_card_widget_corner_chip（两行/王单行/牌背不适用/_card_labels
+    过滤待删子件）；test_mobile_trump_reveal_lands_bar_slot 断言改 chip 口径
+    （飞牌 chip、内容层 ONE、仅两行、set_trump 重建同口径）；桌面落位用例补
+    「仍整卡牌面」负断言；受影响 64/64 绿 + smoke 通过 + 窗口化抓帧双端验收
+    （build/anim_capture/mobile_trump_chip.png、desktop_trump_card.png，脚本不入库）
+
 - **mate_void 垫牌不再误垫主牌大分牌（仅闲家降档 + 大分牌压轴）**
   （`core/ai_play.gd`、`test/test_ai_policy.gd`；用户报告「主牌打 K，闲家出副牌时
   缺门一方会尝试垫主牌里的 K，期望垫其它副牌或小主牌，不应直接垫这么大的

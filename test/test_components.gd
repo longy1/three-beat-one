@@ -3,11 +3,12 @@ extends RefCounted
 ## 组件自带统一尺寸/样式，实例只定位——改组件一处全部生效（规范见 [码3]）。
 
 
-## 收集卡牌内容层中的全部 Label（视觉子件挂 _content 下：小牌经内容层等比缩放呈现）
+## 收集卡牌内容层中的全部 Label（视觉子件挂 _content 下：小牌经内容层等比缩放呈现；
+## 过滤 queue_free 待删子件——控件不在树中时旧子件当帧仍在 children，重刷后计数才真实）
 func _card_labels(w: CardWidget) -> Array:
 	var out: Array = []
 	for c in w._content.get_children():
-		if c is Label:
+		if c is Label and not c.is_queued_for_deletion():
 			out.append(c)
 	return out
 
@@ -84,6 +85,40 @@ func test_card_widget_small_uniform_scale(test) -> void:
 	var hand := CardWidget.create_sized(Card.new(Card.Suit.HEART, Card.RANK_9), true, Vector2(96, 134))
 	test.eq(hand._content.scale, Vector2.ONE, "大于基准走原生布局（不放大插值）")
 	test.eq(hand._content.size, Vector2(96, 134), "原生布局内容层铺满显示尺寸")
+
+
+## CardWidget 角标 chip（corner_chip，手机版顶栏主牌位专用）：仅展示牌面左上方的
+## 角标内容——点数+花色两行（版式沿用角标口径：点数上/花色下、共用竖直中轴、
+## 各居其半区水平居中），边框维持圆角方框；王无花色 → 单行点数字符居中；
+## 内容层按显示尺寸原生铺排（不走整卡等比缩放——小槽整卡缩放的角标字太小）
+func test_card_widget_corner_chip(test) -> void:
+	var bar := CardWidget.create_sized(Card.new(Card.Suit.HEART, Card.RANK_9), true, CardWidget.SIZE_BAR)
+	bar.corner_chip = true
+	test.eq(bar._content.scale, Vector2.ONE, "chip 内容层原生铺排（不走整卡等比缩放）")
+	var labels := _card_labels(bar)
+	test.eq(labels.size(), 2, "chip 仅点数/花色两行（无中央花色与右下镜像）")
+	var texts: Array[String] = []
+	for c in labels:
+		texts.append(c.text)
+	test.check(texts == ["9", "♥"], "chip 两行 = 点数上/花色下（角标同序）")
+	test.eq(labels[0].get_theme_font_size("font_size"), CardWidget.CORNER_FONT, "chip 沿用角标字号")
+	test.eq(labels[0].size, Vector2(CardWidget.SIZE_BAR.x, CardWidget.SIZE_BAR.y / 2.0), "点数行占上半区")
+	test.eq(labels[1].position, Vector2(0, CardWidget.SIZE_BAR.y / 2.0), "花色行占下半区（共用中轴）")
+	# 王无花色角标 → 单行「大王」居中（沿用点数字符与红黑着色）
+	var joker := CardWidget.create_sized(Card.new(Card.Suit.JOKER, Card.RANK_BIG_JOKER), true, CardWidget.SIZE_BAR)
+	joker.corner_chip = true
+	var joker_labels := _card_labels(joker)
+	test.eq(joker_labels.size(), 1, "王 chip 仅单行")
+	test.eq(joker_labels[0].text, "大王", "王 chip 展示点数字符")
+	test.check(joker_labels[0].modulate.r > 0.5, "王 chip 着色沿用红黑约定（大王红）")
+	# 牌背/占位不适用 chip 口径（未叫主占位态整卡背面照旧）
+	var back := CardWidget.create_sized(Card.new(Card.Suit.SPADE, Card.RANK_A), false, CardWidget.SIZE_BAR)
+	back.corner_chip = true
+	var has_pattern := false
+	for c in back._content.get_children():
+		if c is CardWidget.CardBackPattern:
+			has_pattern = true
+	test.check(has_pattern, "牌背不受 chip 口径影响（占位态照旧）")
 
 
 ## HandArea：条带命中——每张牌只有露出的条带可点（各框末张整张）

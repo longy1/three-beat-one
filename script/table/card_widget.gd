@@ -4,6 +4,7 @@ extends Control
 ## 渲染机制：内部恒按 SIZE_NORMAL 基准布局（字号单一常量），所有视觉子件挂内容层
 ## `_content`——显示尺寸小于基准时内容层整体等比缩放呈现（小牌 = 缩小的大牌，
 ## 图像式缩放、无按档重建的小字体）；不小于基准（手机手牌 96×134）原生铺满保字体清晰。
+## 例外：corner_chip（手机版顶栏主牌 chip）恒按显示尺寸原生铺排，仅角标内容。
 
 const RED_COLOR := Color(0.78, 0.15, 0.15)
 const BLACK_COLOR := Color(0.15, 0.15, 0.2)
@@ -41,6 +42,16 @@ const JOKER_JESTER_CELL := 3.0
 var card: Card = null
 var face_up := true
 var selected := false
+## 角标 chip 口径（手机版顶栏主牌位专用）：牌面仅展示角标内容——点数+花色两行
+## （边框维持圆角方框不变），王无花色 → 单行「大王/小王」居中。内容层按显示
+## 尺寸原生铺排（不走整卡等比缩放——小槽整卡缩放的角标字太小）；牌背/占位不适用
+var corner_chip := false:
+	set(v):
+		if corner_chip == v:
+			return
+		corner_chip = v
+		if _content != null:
+			_refresh()
 
 var _content: Control = null  ## 内容层：全部视觉子件挂其下，小牌时整体等比缩放
 
@@ -77,9 +88,12 @@ func _refresh() -> void:
 
 	# 布局基准：显示尺寸不小于 NORMAL（手机手牌 96×134）→ 内容层按显示尺寸原生
 	# 铺满（字体按实尺寸清晰呈现，不放大插值）；小于 NORMAL → 内容层恒按
-	# SIZE_NORMAL 基准布局，再整体等比缩放呈现（小牌 = 缩小的大牌）
+	# SIZE_NORMAL 基准布局，再整体等比缩放呈现（小牌 = 缩小的大牌）；
+	# 角标 chip 恒原生铺排（chip 版式本就按显示尺寸设计，无整卡缩放）
 	var show := custom_minimum_size
-	var native := show.x >= SIZE_NORMAL.x and show.y >= SIZE_NORMAL.y
+	var face := face_up and card != null
+	var native := (corner_chip and face) \
+		or (show.x >= SIZE_NORMAL.x and show.y >= SIZE_NORMAL.y)
 	var basis := show if native else SIZE_NORMAL
 
 	var style := StyleBoxFlat.new()
@@ -109,6 +123,31 @@ func _refresh() -> void:
 		or (card.is_joker() and card.rank == Card.RANK_BIG_JOKER)
 	var color := RED_COLOR if is_red else BLACK_COLOR
 	style.bg_color = Color(0.98, 0.97, 0.93)
+
+	# 角标 chip（corner_chip）：仅展示牌面左上方的角标内容——点数+花色两行，版式
+	# 沿用角标口径（点数上/花色下、共用同一条竖直中轴、各居其半区水平居中）按
+	# 显示尺寸铺排；边框即上面的圆角方框（样式与整卡同 tokens）。王无花色角标 →
+	# 单行「大王/小王」居中（沿用点数字符与红黑着色）
+	if corner_chip:
+		var rows: Array[String] = [card.rank_label()]
+		if not card.is_joker():
+			rows.append(card.suit_label())
+		for i in rows.size():
+			var row := Label.new()
+			row.text = rows[i]
+			if card.is_joker():
+				row.set_anchors_preset(Control.PRESET_FULL_RECT)
+			else:
+				row.position = Vector2(0, basis.y * i / 2.0)
+				row.size = Vector2(basis.x, basis.y / 2.0)
+			row.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			row.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			row.add_theme_font_size_override("font_size", CORNER_FONT)
+			row.modulate = color
+			row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_content.add_child(row)
+		_apply_content_transform(basis, native)
+		return
 
 	# 角标：点数上、花色下，两行各居其半区水平居中，共用同一条竖直中轴；
 	# 卡牌旋转对称——右下角同款角标 180° 镜像（定位按布局基准计算）。

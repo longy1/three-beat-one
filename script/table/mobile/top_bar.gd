@@ -129,7 +129,8 @@ func set_suit_stats(entries: Array) -> void:
 			icon.modulate = Color(0.85, 0.9, 0.87)  # 黑花色浅白（深底可读）
 
 
-## 主牌展示（语义与 InfoSidebar.set_trump 一致）：null = 未叫主占位（微透明牌背+问号）
+## 主牌展示（语义与 InfoSidebar.set_trump 一致）：null = 未叫主占位（微透明牌背+问号）；
+## 有牌 = 角标 chip（手机顶栏小槽仅展示花色+点数，见 CardWidget.corner_chip）
 func set_trump(card: Card) -> void:
 	for child in _slot.get_children():
 		child.queue_free()
@@ -149,6 +150,7 @@ func set_trump(card: Card) -> void:
 		_slot.add_child(q)
 	else:
 		var w := CardWidget.create_sized(card, true, SLOT_SIZE)
+		w.corner_chip = true  # 手机顶栏主牌 = 角标 chip（仅花色+点数，圆角方框不变）
 		w.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_slot.add_child(w)
 

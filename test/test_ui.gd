@@ -607,6 +607,7 @@ func test_trump_reveal_flies_to_sidebar(test) -> void:
 	test.check(landed != null and landed == flying_widget, "飞牌落籍进信息栏槽（同一控件实例）")
 	if landed != null:
 		test.eq(landed.custom_minimum_size, CardWidget.SIZE_SMALL, "落籍后归一 SMALL 档")
+		test.check(not landed.corner_chip, "桌面信息栏主牌仍整卡牌面（角标 chip 仅手机分支）")
 	test.eq(slot.get_child_count(), 1, "槽内仅落籍牌面（无占位/飞牌残留）")
 	test.check(not table._trump_reveal.active, "落位后动画结束")
 	await _release_table(table)
@@ -638,6 +639,7 @@ func test_mobile_trump_reveal_lands_bar_slot(test) -> void:
 	test.check(flying != null and flying.pivot_offset == CardWidget.SIZE_NORMAL / 2.0,
 		"飞牌 pivot 居中（起点居中于屏幕正中）")
 	test.check(flying != null and flying.scale.is_equal_approx(Vector2(2.2, 2.2)), "起点中央放大 ×2.2")
+	test.check(flying != null and flying.corner_chip, "飞牌即角标 chip（手机分支，飞行至落位版式连贯）")
 	await tree.create_timer(0.9).timeout  # > 飞行时长 0.5s
 	var landed: CardWidget = null
 	for c in bar._slot.get_children():
@@ -651,10 +653,24 @@ func test_mobile_trump_reveal_lands_bar_slot(test) -> void:
 	test.check(landed != null and landed == flying, "飞牌落籍进顶栏槽（同一控件实例）")
 	if landed != null:
 		test.eq(landed.custom_minimum_size, CardWidget.SIZE_BAR, "落籍后归一 BAR 档")
-		test.check(landed._content.scale.is_equal_approx(Vector2(0.5, 0.5)),
-			"落籍牌内容层等比 0.5（小牌 = 恒 NORMAL 基准整卡缩放）")
+		test.check(landed.corner_chip, "落籍牌 = 角标 chip（顶栏仅花色+点数，圆角方框不变）")
+		test.eq(landed._content.scale, Vector2.ONE, "chip 内容层原生铺排（不整卡缩放）")
+		var chip_labels := 0
+		for c in landed._content.get_children():
+			if c is Label:
+				chip_labels += 1
+		test.eq(chip_labels, 2, "chip 仅点数/花色两行（无中央花色/右下镜像）")
 	test.eq(bar._slot.get_child_count(), 1, "槽内仅落籍牌面（无占位/飞牌残留）")
 	test.check(not table._trump_reveal.active, "落位后动画结束")
+	# 重建路径（重连快照/_refresh 守卫重渲 → set_trump）与落籍同口径：同样出角标 chip
+	bar.set_trump(Card.new(Card.Suit.SPADE, Card.RANK_9))
+	await tree.process_frame
+	var rebuilt: CardWidget = null
+	for c in bar._slot.get_children():
+		if c is CardWidget and not c.is_queued_for_deletion() and c.card != null \
+				and c.card.suit == Card.Suit.SPADE and c.card.rank == Card.RANK_9:
+			rebuilt = c
+	test.check(rebuilt != null and rebuilt.corner_chip, "重建路径（set_trump）同样出角标 chip")
 	AppSettings.mobile_ui = false
 	await _release_table(table)
 

@@ -48,11 +48,15 @@ func take_widget() -> CardWidget:
 ## 飞行渐缩至其等比拟合系数（min 拟合两轴同值，与落籍后内容层等比缩放同一口径），
 ## 落位视觉与槽内牌面零跳变（旧版恒缩回 72×100：桌面与 52×76 槽位一次跳变、
 ## 手机 36×50 槽位放大成用户可见的不匹配）；
-## on_done = 落位回调（控制器把主牌放入主牌展示位并 clear()）
-func play(root: Control, trump_card: Card, target: Vector2, target_size: Vector2, on_done: Callable) -> void:
+## corner_chip = 飞牌用角标 chip 版式（手机顶栏分支：飞行即 chip、落位零内容跳变，
+## 与 trump_corner_chip 口径一致）；on_done = 落位回调（控制器把主牌放入主牌展示位并 clear()）
+func play(root: Control, trump_card: Card, target: Vector2, target_size: Vector2,
+		corner_chip := false, on_done: Callable = Callable()) -> void:
 	clear()
 	active = true
 	_card_widget = CardWidget.create(trump_card, true)
+	if corner_chip:
+		_card_widget.corner_chip = true
 	# pivot 居中（皇冠同款）：缩放围绕牌面中心，任意缩放下视觉中心恒 = position + 半尺寸
 	# ——起点居中于牌桌中央、终点居中于目标槽位（缺省 pivot=左上角，×2.2 时起点偏右下）
 	_card_widget.pivot_offset = CardWidget.SIZE_NORMAL / 2.0

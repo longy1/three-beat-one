@@ -72,8 +72,11 @@ func set_trump(_card: Card) -> void:
 ## 落籍揭主飞牌（重建路径的替代）：飞牌已按目标槽位尺寸等比缩放到位，直接移入
 ## 主牌槽并归一化（同一控件实例，槽外销毁-槽内重建整体消除——飞牌要么完整
 ## 飞完落籍、要么被 clear 销毁，不存在残留态）。归一化经 CardWidget.retarget
-## 改显示尺寸（渲染恒 NORMAL 基准、内容层等比缩放呈现，无档位重建），视觉尺寸零跳变。
-static func adopt_trump_widget(widget: CardWidget, slot: Control, slot_size: Vector2) -> void:
+## 改显示尺寸（渲染恒 NORMAL 基准、内容层等比缩放呈现，无档位重建），视觉尺寸零跳变；
+## corner_chip = 落籍牌切角标 chip 口径（手机顶栏仅花色+点数，须在 retarget 前置位
+## 使落籍当帧即 chip 版式）
+static func adopt_trump_widget(widget: CardWidget, slot: Control, slot_size: Vector2,
+		corner_chip := false) -> void:
 	for child in slot.get_children():
 		child.queue_free()
 	if widget.get_parent() != null:
@@ -84,6 +87,7 @@ static func adopt_trump_widget(widget: CardWidget, slot: Control, slot_size: Vec
 	widget.scale = Vector2.ONE
 	widget.pivot_offset = Vector2.ZERO
 	widget.position = Vector2.ZERO
+	widget.corner_chip = corner_chip
 	widget.retarget(slot_size)
 	widget.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
@@ -101,6 +105,12 @@ func trump_slot_center() -> Vector2:
 ## 主牌槽目标牌面尺寸（揭主飞牌渐缩终点）
 func trump_slot_size() -> Vector2:
 	return Vector2.ZERO
+
+
+## 主牌展示是否用角标 chip 口径（手机顶栏小槽仅花色+点数；桌面整卡牌面）——
+## 控制器据此给揭主飞牌与落籍链路传同一口径，飞行到落位版式连贯
+func trump_corner_chip() -> bool:
+	return false
 
 
 ## ============================= 分支查询（控制器/测试触点） =============================
@@ -279,7 +289,7 @@ class MobileInfoSurface extends InfoSurface:
 
 
 	func set_trump_widget(widget: CardWidget) -> void:
-		InfoSurface.adopt_trump_widget(widget, _bar._slot, CardWidget.SIZE_BAR)
+		InfoSurface.adopt_trump_widget(widget, _bar._slot, CardWidget.SIZE_BAR, true)
 
 
 	func trump_slot_center() -> Vector2:
@@ -288,6 +298,10 @@ class MobileInfoSurface extends InfoSurface:
 
 	func trump_slot_size() -> Vector2:
 		return _bar.trump_slot_size()
+
+
+	func trump_corner_chip() -> bool:
+		return true
 
 
 	func is_mobile() -> bool:

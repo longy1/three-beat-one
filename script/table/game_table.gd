@@ -433,7 +433,9 @@ func _on_discard_required(seat: int) -> void:
 	# 守卫重渲——根治旧版「落位回调丢失 + _last_trump_shown 引用比较永久跳过」的
 	# 标识消失
 	var trump_card := Card.new(engine.trump.suit, engine.trump.rank)
-	_trump_reveal.play(self, trump_card, _info.trump_slot_center(), _info.trump_slot_size(), func():
+	# 飞牌版式随分支（trump_corner_chip：手机顶栏=角标 chip、桌面=整卡），飞行
+	# 至落位同一口径；落点/尺寸经 _info 分派：桌面=信息栏槽、手机=顶栏槽
+	_trump_reveal.play(self, trump_card, _info.trump_slot_center(), _info.trump_slot_size(), _info.trump_corner_chip(), func():
 		_last_trump_shown = engine.trump
 		# 落籍：飞牌已按目标槽位尺寸缩放到位，同一控件直接移入主牌槽（销毁-重建
 		# 路径整体消除——浏览器帧节流下销毁与重建的时序差曾致大牌残留盖住顶栏）
