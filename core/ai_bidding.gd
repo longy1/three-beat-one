@@ -15,7 +15,8 @@ const BASE_BID := 130  ## 抓牌庄家底叫（与 Auction.DEALER_BASE_BID 同�
 ## 张数 1:1 抽干——扫荡成立 ⇔ 我方持主 ≥ 每家闲家持主。概率抬升愿叫上限档
 ## （≥0.92→165 / ≥0.97→180 / ≥0.985→200）并在 ≥0.7 时特批参与（EV 弱负也叫）。
 ## 规则 9 胜线 205：叫 200 时闲家只需捉 5 分，即使扫荡成功也几乎守不住，
-## 故 200 仅极端概率（≥0.985）可探。实测锚点（1200 手探针）：平均 P≈0.68、
+## 故 200 仅极端概率（≥0.985）恒探、180 档（≥SWEEP_TOP_P）按手牌签抽比例探
+## （顶分不纯 EV 驱动）。实测锚点（1200 手探针）：平均 P≈0.68、
 ## P≥0.75 约 39%、P≥0.55 约 72%；四王/长主强手 ≈0.9+；对手加叫压低明显。
 const SWEEP_SLOPE := 0.10         ## 持主余量（张）→ 概率斜率
 const SWEEP_SPREAD := 2.0         ## 「最大一家持主」高于均摊的散布余量
@@ -33,6 +34,10 @@ const SWEEP_GATE_FLOOR := -2.0    ## 扫荡特批允许的 EV 下限。注意 ar
                                   ## 下限为止（强手 ≈180），cap 档只对高 P 手抬升上限
 const SWEEP_EXTREME_P := 0.985     ## 极端扫荡门槛：无视 EV 放手一搏（现最高 ≥180 时
                                   ## 扫描只剩 200 档、EV −2.98，中段特批够不着）
+const SWEEP_TOP_P := 0.97          ## 冲顶放手资格门槛（无证据口径，与 180 上探档同档）
+const SWEEP_TOP_CHANCE := 0.35     ## 资格手放手冲 200 的签抽比例：极端档恒放手，此档
+                                   ## 按手牌签抽固定比例无视 EV 冲顶（顶分不纯 EV
+                                   ## 驱动，用户定夺；放手承诺不随对手加叫回退）
 
 
 ## 手牌强度评分（叫主前，不区分主副）：王/2/A/K 加权 + 对子 + 潜在拖拉机
@@ -185,12 +190,25 @@ static func _sweep_cap(p: float) -> int:
 	return 0
 
 
+## 手牌身份签抽：由牌值键（含副号）集合派生的稳定伪随机值 [0,1)——同一手牌在
+## 整场拍卖中抽签结果一致（放手承诺不因逐轮重算而中途反悔）；键集含副号，
+## 不相交的两手牌签必不同。
+static func _hand_lottery(hand: Array) -> float:
+	var keys: Array = []
+	for c in hand:
+		keys.append(c.key())
+	keys.sort()
+	return float(absi(hash("_".join(keys))) % 100000) / 100000.0
+
+
 ## 返回意向叫分或 BID_PASS。
 ## 策略：校准 EV 只用来选出「愿叫上限档」
 ## ——期望 > 0.2 才愿意叫；-0.6~0.2 噪声区 40% 概率参与；扫荡概率 ≥ SWEEP_GATE_P
 ## 且 EV 弱负（> SWEEP_GATE_FLOOR）时扫荡特批参与。实际叫分 = 当前最高 + 5，逐轮
-## 平滑递进到上限档；扫荡概率按 _sweep_cap 抬升上限（对手加叫即时压低概率）。
-## my_seat/seat_bids 提供拍卖叫分证据（缺省 = 无拍卖证据）。
+## 平滑递进到上限档；固有扫荡概率 ≥ SWEEP_TOP_P 的强主手按手牌签抽比例「放手冲顶」
+## （判定不随对手加叫变化、放手后无视 EV 直上 200，极端档恒放手）；未放手的手按
+## 带证据的 _sweep_cap 抬升上限（对手加叫即时压低概率）。my_seat/seat_bids 提供
+## 拍卖叫分证据（缺省 = 无拍卖证据）。
 static func choose_bid(hand: Array, highest_bid: int, rng: RandomNumberGenerator,
 		my_seat := -1, seat_bids: Array = []) -> int:
 	var s: float = float(hand_strength(hand))
@@ -205,15 +223,21 @@ static func choose_bid(hand: Array, highest_bid: int, rng: RandomNumberGenerator
 			best_b = b
 	if best_b == BID_PASS:
 		return BID_PASS
+	var sweep_own := sweep_prob(hand)
 	var sweep := sweep_prob(hand, _opponent_raises(my_seat, seat_bids))
+	# 冲顶放手：按**无证据**的自身扫荡把握 + 手牌签抽判定，判定逐轮稳定（签抽与
+	# 固有概率都不随拍卖变化）——放手后不因对手加叫证据退缩（赌性承诺，顶分不纯
+	# EV 驱动）；EV/上限/特批路径仍用带证据的 sweep 及时更新
+	var ambitious := sweep_own >= SWEEP_TOP_P \
+		and (sweep_own >= SWEEP_EXTREME_P or _hand_lottery(hand) < SWEEP_TOP_CHANCE)
 	var willing := best_gain > 0.2 or (best_gain > -0.6 and rng.randf() < 0.4)
-	if not willing and sweep >= SWEEP_EXTREME_P:
-		willing = true  # 极端扫荡：抽干对手主牌几成定局，放手一搏（用户定夺）
+	if not willing and ambitious:
+		willing = true  # 放手冲顶：抽干对手主牌的把握足以无视弱负期望（用户定夺）
 	if not willing and sweep >= SWEEP_GATE_P and best_gain > SWEEP_GATE_FLOOR:
 		willing = true  # 扫荡特批：抽干对手主牌的把握足以补偿弱负期望
 	if not willing:
 		return BID_PASS
-	best_b = maxi(best_b, _sweep_cap(sweep))
+	best_b = maxi(best_b, 200 if ambitious else _sweep_cap(sweep))
 	var step: int = highest_bid + 5
 	if step > 200 or step > best_b:
 		return BID_PASS  # 超封顶，或现最高已越过愿叫上限

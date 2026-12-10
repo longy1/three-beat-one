@@ -21,7 +21,7 @@
 ```
 core/     规则引擎与 AI：card / trump / combo / follow_rule / trick /
           auction（叫分拍卖）/ scoring（分级收益）/ game（对局状态机编排）/
-          ai_bidding（EV 叫分）/ ai_play（贪心出牌）/ ai_policy（单机门面）
+          ai_bidding（EV+扫荡叫分）/ ai_play（贪心出牌）/ ai_policy（单机门面）
 net/      联机客户端：protocol（消息契约/座位旋转）/ net_client（连接/心跳/重连/场景路由）/
           table_view（可见性裁剪的对局视图状态，信号面与引擎同构）
 server/   联机服务端（桌面源码运行，Web 包排除）：server_main 入口 / room_manager 连接中枢 /
@@ -41,7 +41,7 @@ font/     中文字体子集（Web 导出必需：浏览器无系统字体回退
 theme/    default.tres 默认字体主题
 tool/     subset_font.py 字体子集化脚本
 test/     测试框架 + 共享基类（test_base / ui_test_base）+ 套件注册（suite_registry）+
-          14 套件 163 用例（规则/剧本/AI 不变量/架构守护/存储/组件/主流程/UI 回归/联机回环）
+          15 套件 187 用例（规则/剧本/AI 不变量/架构守护/存储/组件/主流程/UI 回归/遮挡回归/联机回环）
           + smoke_ui.gd 冒烟 + calibrate_bidding.gd 叫分校准工具
 doc/      三打哈规则（唯一规则依据）、三打哈-Godot工程计划、重构规范、update（代码变更史归档）
 static/   ui-mockup.svg 界面区域图（含联机屏）
