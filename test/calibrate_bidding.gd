@@ -1,13 +1,15 @@
 extends SceneTree
 ## 叫分校准工具（平衡用，不注册进测试套件）：
 ##   Godot --headless --path . -s test/calibrate_bidding.gd
-## 对「固定叫分 b × 庄家手牌强度分桶」做拒绝采样模拟，
-## 统计闲家捉分分布、庄胜率、平均级数与庄家期望收益 → 打印校准表。
+## 对「固定叫分 b × 庄家手牌强度分桶」做拒绝采样模拟，b 覆盖 130 底叫 + 135~200
+## 每 5 分档（60 格），统计闲家捉分分布、庄胜率、平均级数与庄家期望收益 →
+## 打印校准表与 BID_CALIB 直贴格式。
 
-const B_LEVELS := [135, 150, 165, 180, 200]
+const B_LEVELS := [135, 140, 145, 150, 155, 160, 165, 170, 175, 180, 185, 190, 195, 200]
 const B130 := 130  # 底叫档（其它全 pass）
 const TRIALS_PER_CELL := 200
 const STRENGTH_BINS := [[0, 35], [35, 50], [50, 65], [65, 999]]
+const ATTEMPT_CAP := 160000  # 60 格罕见桶尾采样上限（格数 2.5×于 24 格旧口径）
 
 var rng := RandomNumberGenerator.new()
 
@@ -20,7 +22,8 @@ func _initialize() -> void:
 	rng.randomize()
 	var results := {}  # key "b_lo_hi" -> {n, wins, capt:[], gain:[]}
 	var eng := GameEngine.new()
-	var total_target := B_LEVELS.size() * STRENGTH_BINS.size() * TRIALS_PER_CELL + TRIALS_PER_CELL
+	# 全部目标格：130 底叫 + 14 个主动叫分档，各 × 4 强度桶（60 格，无空缺口径）
+	var total_target := (B_LEVELS.size() + 1) * STRENGTH_BINS.size() * TRIALS_PER_CELL
 	var done := 0
 	var attempts := 0
 	# 全部目标格：5 个主动叫分档 × 4 强度桶 + 130 底叫档 × 4 桶（庄家不主动叫，其它全 pass）
@@ -31,7 +34,7 @@ func _initialize() -> void:
 	for bin in STRENGTH_BINS:
 		all_cells.append([B130, bin[0], bin[1]])
 
-	while done < total_target and attempts < 60000:
+	while done < total_target and attempts < ATTEMPT_CAP:
 		attempts += 1
 		eng.start_session(rng.randi_range(1, 999999))
 		# 强制 0 号坐庄：按其手牌强度做拒绝采样，从“尚未跑满的格”里随机挑一个匹配格
@@ -94,4 +97,18 @@ func _initialize() -> void:
 		print("CELL b=%d s=[%d,%d) n=%d win%%=%.1f mu=%.1f sigma=%.1f avg_gain=%.2f" %
 			[c[0], c[1], c[2], rec.n, 100.0 * rec.wins / rec.n, mu, sqrt(varian), rec.gain / rec.n])
 	print("===END===")
+	# BID_CALIB 直贴格式（升档全行；缺格跳过并以 CELL 行为准核查）
+	print("===TABLE===")
+	for b in [B130] + B_LEVELS:
+		var row: Array = []
+		var missing := false
+		for bin in STRENGTH_BINS:
+			var tkey := "%d_%d_%d" % [b, bin[0], bin[1]]
+			if not results.has(tkey) or int(results[tkey].n) == 0:
+				missing = true
+				break
+			row.append(snappedf(float(results[tkey].gain) / float(results[tkey].n), 0.01))
+		if not missing:
+			print("\t%d: %s," % [b, str(row)])
+	print("===TABLE END===")
 	quit(0)

@@ -16,8 +16,8 @@ const BASE_BID := 130  ## 抓牌庄家底叫（与 Auction.DEALER_BASE_BID 同�
 ## （≥0.92→165 / ≥0.97→180 / ≥0.985→200）并在 ≥0.7 时特批参与（EV 弱负也叫）。
 ## 规则 9 胜线 205：叫 200 时闲家只需捉 5 分，即使扫荡成功也几乎守不住，
 ## 故 200 仅极端概率（≥0.985）恒探、180 档（≥SWEEP_TOP_P）按手牌签抽比例探
-## （顶分不纯 EV 驱动）。实测锚点（1200 手探针）：平均 P≈0.68、
-## P≥0.75 约 39%、P≥0.55 约 72%；四王/长主强手 ≈0.9+；对手加叫压低明显。
+## （顶分不纯 EV 驱动）。实测锚点（1200 手探针，闯底补对口径）：平均 P≈0.73、
+## P≥0.75 约 51%、P≥0.55 约 59%、P≥0.92 约 22%；四王/长主强手 ≈0.9+；对手加叫压低明显。
 const SWEEP_SLOPE := 0.10         ## 持主余量（张）→ 概率斜率
 const SWEEP_SPREAD := 2.0         ## 「最大一家持主」高于均摊的散布余量
 const EVIDENCE_SLOPE := 0.06      ## 对手加叫每 1 分折算的期望持主增量
@@ -31,16 +31,19 @@ const SWEEP_GATE_P := 0.7         ## 扫荡特批参与门槛（概率）：低�
 const SWEEP_GATE_FLOOR := -2.0    ## 扫荡特批允许的 EV 下限。注意 argmax 只评估高于
                                   ## 现最高的档：阶梯上升时剩余档的相对最优持续抬升
                                   ## best_b——特批参与的手一路爬至剩余档 EV 跌破本
-                                  ## 下限为止（强手 ≈180），cap 档只对高 P 手抬升上限
-const SWEEP_EXTREME_P := 0.985     ## 极端扫荡门槛：无视 EV 放手一搏（现最高 ≥180 时
-                                  ## 扫描只剩 200 档、EV −2.98，中段特批够不着）
+                                  ## 下限为止（全档位口径下顶档手可循 EV 爬满 200；
+                                  ## 放手签抽是与之并行的非 EV 通道）
+const SWEEP_EXTREME_P := 0.985     ## 极端扫荡门槛：无视 EV 放手一搏（现最高逼近封顶
+                                  ## 时中强度手的剩余档 EV 已跌破特批下限，此档兜底）
 const SWEEP_TOP_P := 0.97          ## 冲顶放手资格门槛（无证据口径，与 180 上探档同档）
 const SWEEP_TOP_CHANCE := 0.35     ## 资格手放手冲 200 的签抽比例：极端档恒放手，此档
                                    ## 按手牌签抽固定比例无视 EV 冲顶（顶分不纯 EV
                                    ## 驱动，用户定夺；放手承诺不随对手加叫回退）
 
 
-## 手牌强度评分（叫主前，不区分主副）：王/2/A/K 加权 + 对子 + 潜在拖拉机
+## 手牌强度评分（叫主前，不区分主副）：王/2/A/K 加权 + 对子 + 潜在拖拉机；
+## 集中手按高分计对子——主攻花色牌多、潜在副牌少（定主后 2 全归主牌类）的手
+## 持主占比高、闲家主牌散薄，更少的对子即可扫荡完其它家
 static func hand_strength(hand: Array) -> int:
 	var score := 0
 	var groups := Combo.pair_groups(hand)
@@ -53,8 +56,30 @@ static func hand_strength(hand: Array) -> int:
 			Card.RANK_2: score += 7
 			Card.RANK_A: score += 5
 			Card.RANK_K: score += 2
+	# 集中度：普通花色张数最多者为主攻门；潜在副牌 = 手牌 − 主攻门 − 王 − 其余门的 2
+	var suit_count := {}
+	var jokers := 0
+	for c in hand:
+		if c.suit == Card.Suit.JOKER:
+			jokers += 1
+		else:
+			var k := "%d" % c.suit
+			suit_count[k] = int(suit_count.get(k, 0)) + 1
+	var dominant := 0
+	var dominant_key := ""
+	for k in suit_count:
+		if int(suit_count[k]) > dominant:
+			dominant = int(suit_count[k])
+			dominant_key = k
+	var side := hand.size() - dominant - jokers
+	for c in hand:
+		if c.suit != Card.Suit.JOKER and c.rank == Card.RANK_2 and "%d" % c.suit != dominant_key:
+			side -= 1
+	var concentrated := dominant >= 6 and side <= 8
+	for key in groups:
+		var g: Array = groups[key]
 		if g.size() >= 2:
-			score += 6
+			score += 10 if concentrated and "%d" % g[0].suit == dominant_key else 6
 	# 同花色相邻对（潜在拖拉机；K~A 禁连不计）
 	var pairs_by_suit := {}
 	for key in groups:
@@ -73,23 +98,33 @@ static func hand_strength(hand: Array) -> int:
 	return score
 
 
-## ── 叫分校准模型（test/calibrate_bidding.gd 产出：无主垫牌 + 队友无主两轮垫牌
-## 迭代出牌策略下，200 局/格 × 24 格 = 4200 局单轮定稿）──
+## ── 叫分校准模型（test/calibrate_bidding.gd 产出：全档位口径——130 底叫 +
+## 135~200 每 5 分档 × 4 强度桶 = 60 格无空缺，200 局/格 = 12000 局单轮定稿）──
 ## 庄家平均收益（B=1）按「叫分档 × 手牌强度桶」查表；桶 [0,35)/[35,50)/[50,65)/[65,∞)，
 ## 插值中心近似 17.5/42.5/57.5/82.5。
-## 校准结论：闲家垫牌两轮迭代后庄家收益整体回落——135 顶档翻负（−0.51，噪声区
-## 40% 参与），无任何叫分档在顶档明确为正（130 底叫 +0.28 仅作基线）；165 及以上
-## 明确负，180/200 顶档分居扫荡特批下限两侧。实际叫分仍 最高+5 平滑递进。
-## 校准值受出牌策略水平约束：出牌策略迭代后需重跑校准工具。
-## 叫分校准表（出牌层策略迭代后以 200 局/格重测；工具 test/calibrate_bidding.gd；
-## 值 = 强制叫分下庄家平均收益 B；重训史归 [史] 与工程计划校准节）
+## 校准结论（集中手对子加分 + 全档位口径）：顶档（[65,∞)）收益整体回升——
+## 130/135 明确正（+0.41/+0.54）、140 落噪声区（+0.11）、150~160 近盈亏平衡
+## （−0.2~−0.34），165 及以上明确负；200 顶档 −1.41 回到扫荡特批下限（−2.0）
+## 之上，强手在最高档的强制期望较旧口径显著改善。中低桶各档仍全负。
+## 实际叫分仍 最高+5 平滑递进。校准值受出牌策略水平约束：出牌策略迭代后需重跑。
+## 叫分校准表（工具 test/calibrate_bidding.gd；值 = 强制叫分下庄家平均收益 B；
+## 重训史归 [史] 与工程计划校准节）
 const BID_CALIB := {
-	130: [-3.49, -1.96, -1.67, 0.27],
-	135: [-4.00, -3.31, -1.41, -0.12],
-	150: [-4.47, -3.06, -2.40, -0.69],
-	165: [-5.28, -3.30, -3.24, -0.87],
-	180: [-5.70, -4.14, -3.00, -0.85],
-	200: [-6.31, -4.74, -3.79, -2.36],
+	130: [-3.97, -2.17, -1.78, 0.41],
+	135: [-4.03, -2.31, -1.93, 0.54],
+	140: [-4.08, -2.2, -2.34, 0.11],
+	145: [-4.33, -2.95, -2.41, -0.84],
+	150: [-4.03, -3.63, -2.92, -0.21],
+	155: [-4.61, -3.63, -2.64, -0.34],
+	160: [-4.83, -3.21, -2.68, -0.25],
+	165: [-4.87, -3.51, -2.91, -1.51],
+	170: [-5.05, -3.93, -3.06, -1.56],
+	175: [-5.02, -4.03, -3.66, -1.21],
+	180: [-5.91, -4.42, -3.04, -2.07],
+	185: [-5.38, -4.48, -3.57, -1.02],
+	190: [-5.2, -3.69, -3.61, -1.63],
+	195: [-5.14, -4.82, -3.93, -2.1],
+	200: [-5.62, -4.59, -3.97, -1.41],
 }
 const CALIB_CENTERS := [17.5, 42.5, 57.5, 82.5]
 
@@ -111,6 +146,7 @@ static func _calib_gain(b: int, s: float) -> float:
 ## 流程：假想定主（复用 AiPlay.choose_trump，即拍后我会做的选择）→ 手中主牌 m →
 ## 底牌期望主（底牌 8 张来自未见牌，按比例取期望；加叫者常主「锁」在手不落底 →
 ## 即时下调）→ 我方期望持主 M（扣底策略不扣常主，仅被迫时扣 → 19 封顶）→
+## 闯底补对（真主类单张的价值对落底命中期望，按对子权重并入控制）→
 ## 对手最大持主估计 est_max（加叫者按 均摊+增量 抬升，其余对手分摊剩余）→
 ## 控制系数 C（常主与对/拖决定领出能否持续压制）→ P = 基础概率 × C。
 static func sweep_prob(hand: Array, opponent_raises: Array = []) -> float:
@@ -149,12 +185,28 @@ static func sweep_prob(hand: Array, opponent_raises: Array = []) -> float:
 		mu_max = maxf(mu_max, base_mu + dv)
 	var mu_others: float = maxf(opp_total - sum_mu_raise, 0.0) / float(maxi(3 - deltas.size(), 1))
 	var est_max: float = maxf(mu_max, mu_others) + SWEEP_SPREAD
-	# 控制系数：常主越多领出越必胜；对/拖每轮抽得更多且更难被闲家压过
+	# 闯底补对：真主类单张的价值对 mate 落底 8 张的命中期望——赢下拍卖即拿底并入，
+	# 命中就升级为真对子（还可能接长拖拉机，此处只计成对不外推拖）。每张 mate 在
+	# 未见牌中的落底概率 = 8/unseen（超几何边际），对手加叫证据按主池余量折扣
+	var value_count := {}
+	for c in trump_cards:
+		var vk := "%d_%d" % [c.suit, c.rank]
+		value_count[vk] = int(value_count.get(vk, 0)) + 1
+	var singletons := 0
+	for vk in value_count:
+		if int(value_count[vk]) == 1:
+			singletons += 1
+	var kitty_pairs := 0.0
+	if pool > 0.0:
+		kitty_pairs = float(singletons) * (8.0 / float(unseen)) * (maxf(pool - locked, 0.0) / pool)
+	# 控制系数：常主越多领出越必胜；对/拖每轮抽得更多且更难被闲家压过；
+	# 闯底补对按对子权重并入（真主类单张多 → 拿底后结构升级的期望）
+	var pair_count: float = float(FollowRule.list_pairs(trump_cards, TrumpInfo.CLASS_TRUMP, trump).size()) + kitty_pairs
 	var permanent := 0
 	for c in trump_cards:
 		if trump.is_permanent_trump(c):
 			permanent += 1
-	var control: float = CTRL_BASE + CTRL_PER_PAIR * float(FollowRule.list_pairs(trump_cards, TrumpInfo.CLASS_TRUMP, trump).size()) \
+	var control: float = CTRL_BASE + CTRL_PER_PAIR * pair_count \
 		+ CTRL_PER_TRACTOR * float(FollowRule.list_tractors(trump_cards, TrumpInfo.CLASS_TRUMP, trump).size()) \
 		+ CTRL_PER_PERMANENT * float(mini(permanent, CTRL_PERMANENT_CAP))
 	control = clampf(control, CTRL_BASE, 1.0)
@@ -176,9 +228,9 @@ static func _opponent_raises(my_seat: int, seat_bids: Array) -> Array:
 
 
 ## 扫荡概率 → 愿叫上限上探档（用户定夺：允许探至封顶 200；门槛 0.92/0.97/0.985
-## 为用户体感调低 150+ 出现率后的收紧值（按实测 P 分布重锚：均值 ≈0.68，
-## 每手 P≥0.92 约 13% → 四家成交口径 150+ 约五成；P 分布远高于旧锚点
-## 0.4~0.55——出牌层多轮迭代推高，门槛只能适配现状、模型重锚归 M3））。
+## 为用户体感调低 150+ 出现率后的收紧值（按实测 P 分布重锚：均值 ≈0.73，
+## 每手 P≥0.92 约两成；P 分布远高于旧锚点 0.4~0.55——出牌层多轮迭代推高，
+## 门槛只能适配现状、模型重锚归 M3））。
 ## 返回 0 表示不上探（maxi 后维持 EV 表选出的上限档）。
 static func _sweep_cap(p: float) -> int:
 	if p >= SWEEP_EXTREME_P:
@@ -214,7 +266,7 @@ static func choose_bid(hand: Array, highest_bid: int, rng: RandomNumberGenerator
 	var s: float = float(hand_strength(hand))
 	var best_b := BID_PASS
 	var best_gain := -999.0
-	for b in [135, 150, 165, 180, 200]:
+	for b in range(BASE_BID + 5, 205, 5):  # 全档位：校准表覆盖 130~200 每 5 分档
 		if b <= highest_bid:
 			continue
 		var g: float = _calib_gain(b, s)
