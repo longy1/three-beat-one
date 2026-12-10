@@ -805,6 +805,25 @@ func test_defender_feed_gate_pair_and_kill(test) -> void:
 	test.check(feed_kill.has(hand[1]), "副牌领出 + 未现身主牌对可杀 → 下分 ♦K")
 
 
+## 主牌拖拉机轮跟牌（用户报告回归）：两对不成拖、主牌多于张数 → 两对都跟出
+## （副R对先挑、主花色普通对次之——不出散张留住主花色对）
+func test_main_tractor_follow_exhausts_pairs(test) -> void:
+	var t := TrumpInfo.new(Card.Suit.SPADE, Card.RANK_9)
+	var lead_cards := [C(Card.Suit.SPADE, Card.RANK_7, 0), C(Card.Suit.SPADE, Card.RANK_7, 1),
+		C(Card.Suit.SPADE, Card.RANK_8, 0), C(Card.Suit.SPADE, Card.RANK_8, 1)]
+	var plays := [{seat = 2, cards = lead_cards, role = FollowRule.Role.LEAD}]
+	var hand := [C(Card.Suit.HEART, Card.RANK_9, 0), C(Card.Suit.HEART, Card.RANK_9, 1),
+		C(Card.Suit.SPADE, Card.RANK_5, 0), C(Card.Suit.SPADE, Card.RANK_5, 1),
+		C(Card.Suit.SPADE, Card.RANK_J, 0), C(Card.Suit.SPADE, Card.RANK_Q, 0),
+		C(Card.Suit.HEART, Card.RANK_A, 0), C(Card.Suit.CLUB, Card.RANK_K, 0)]
+	var play := AiPlay.choose_play(hand, t, plays, 1, 2)
+	test.eq(play, [hand[0], hand[1], hand[2], hand[3]],
+		"两对不成拖：副R对 + 主花色对全跟出（不出散张留对）")
+	# 与引擎校验互检
+	var lead := Combo.detect(lead_cards, t)
+	test.check(FollowRule.is_legal(hand, play, lead, t).legal, "AI 跟牌过引擎校验")
+
+
 ## 甩牌含主牌对子时拆为单张一并甩出（7.3：任意张主牌单牌）
 func test_banker_dump_includes_trump_pair(test) -> void:
 	var t := TrumpInfo.new(Card.Suit.SPADE, Card.RANK_9)

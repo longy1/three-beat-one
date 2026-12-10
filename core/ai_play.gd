@@ -611,7 +611,8 @@ static func _teammate_cover_option(options: Array, beat_power: int) -> Dictionar
 
 
 ## 打尽出牌：类牌不足张数 → 全出 + 补最差牌；多于张数 → 强制对子优先 + 最小牌
-## （对子数下限与 FollowRule._pair_priority_ok 同口径：required_pair_count）
+## （对子池 = 类内全部对子；主牌轮常主对先于主花色普通对挑出，与
+## FollowRule._pair_priority_ok 同口径：required_pair_count）
 static func build_exhaust_play(class_cards: Array, hand: Array, n: int, suit_class: int, trump: TrumpInfo) -> Array:
 	var play: Array = []
 	if class_cards.size() < n:
@@ -626,21 +627,21 @@ static func build_exhaust_play(class_cards: Array, hand: Array, n: int, suit_cla
 				break
 			play.append(c)
 		return play
-	# 类牌不少于张数：强制对子优先（主牌轮仅常主对子，副牌轮为 S 对子）
-	var mandatory: Array = []
-	if suit_class == TrumpInfo.CLASS_TRUMP:
-		for c in class_cards:
-			if trump.is_permanent_trump(c):
-				mandatory.append(c)
-	else:
-		mandatory = class_cards
-	var mandatory_pairs := FollowRule.count_identity_pairs(mandatory)
-	var required_pairs := FollowRule.required_pair_count(n, mandatory_pairs)
+	# 类牌不少于张数：强制对子优先（对子数下限按类内全部对子计；主牌轮常主对先挑）
+	var required_pairs := FollowRule.required_pair_count(n, FollowRule.count_identity_pairs(class_cards))
 	var chosen: Array = []
 	if required_pairs > 0:
-		var pairs := FollowRule.list_pairs(mandatory, suit_class, trump)
-		pairs.sort_custom(_pair_power_asc(trump))
-		for pair in pairs:
+		var perm_pairs: Array = []
+		var other_pairs: Array = []
+		for pair in FollowRule.list_pairs(class_cards, suit_class, trump):
+			if suit_class == TrumpInfo.CLASS_TRUMP and trump.is_permanent_trump(pair[0]):
+				perm_pairs.append(pair)
+			else:
+				other_pairs.append(pair)
+		var cmp := _pair_power_asc(trump)
+		perm_pairs.sort_custom(cmp)
+		other_pairs.sort_custom(cmp)
+		for pair in perm_pairs + other_pairs:
 			if chosen.size() / 2 >= required_pairs:
 				break
 			chosen.append(pair[0])

@@ -3,7 +3,7 @@ extends RefCounted
 ## 跟牌 / 杀 / 垫判定（规则 7.2、附录 B.1 决策树）。
 ## 合法性只校验张数、来源与强制项；「有更大的不强制压」（7.2.1）不校验牌力高低。
 ## 强制项仅两处（7.2 垫牌总优先级：主副 > 花色 > 牌型）：
-##   1) 领出主牌轮：主牌打尽，且需在主牌内挑选时常主对子必须优先垫出
+##   1) 领出主牌轮：主牌打尽，且需在主牌内挑选时对子必须优先选出（常主对先于主花色普通对）
 ##   2) 领出副牌轮：领出花色 S 的牌必须打尽，且需在 S 牌内挑选时 S 对子优先选出
 ## 「对子优先于散张」在自由垫牌时仅为建议级（7.2【建议】，不校验）。
 
@@ -26,7 +26,7 @@ enum Reason {
 	MUST_EXHAUST_S,           ## 有 S 牌必须打尽（7.2.2）
 	MUST_EXHAUST_TRUMP,       ## 领出主牌时持有主牌必须打尽
 	S_PAIR_PRIORITY,          ## S 牌多于领出张数时 S 对子必须优先选出
-	PERMANENT_PAIR_PRIORITY,  ## 主牌内挑选时常主对子必须优先垫出
+	PAIR_PRIORITY,            ## 主牌多于领出张数时对子必须优先选出（常主对先于主花色普通对）
 }
 
 const REASON_TEXT := {
@@ -39,7 +39,7 @@ const REASON_TEXT := {
 	Reason.MUST_EXHAUST_S: "有 S 牌必须打尽",
 	Reason.MUST_EXHAUST_TRUMP: "持有主牌必须打尽",
 	Reason.S_PAIR_PRIORITY: "S 对子必须优先选出",
-	Reason.PERMANENT_PAIR_PRIORITY: "常主对子必须优先垫出",
+	Reason.PAIR_PRIORITY: "对子必须优先选出",
 }
 
 
@@ -97,8 +97,8 @@ static func _check_main_lead(hand: Array, play: Array, play_combo: Combo, lead: 
 			for c in play:
 				if trump.effective_suit(c) != TrumpInfo.CLASS_TRUMP:
 					return _verdict(false, Reason.MUST_EXHAUST_TRUMP, Role.EXHAUST_FILL)
-			if trumps.size() > n and not _pair_priority_ok(trumps, play, true, trump):
-				return _verdict(false, Reason.PERMANENT_PAIR_PRIORITY, Role.EXHAUST_FILL)
+			if trumps.size() > n and not _pair_priority_ok(trumps, play):
+				return _verdict(false, Reason.PAIR_PRIORITY, Role.EXHAUST_FILL)
 			return _verdict(true, Reason.OK, Role.EXHAUST_FILL)
 		# 主牌不足领出张数：全部主牌打出 + 副牌补足
 		for c in trumps:
@@ -127,7 +127,7 @@ static func _check_side_lead(hand: Array, play: Array, play_combo: Combo, lead: 
 			for c in play:
 				if trump.effective_suit(c) != s:
 					return _verdict(false, Reason.MUST_EXHAUST_S, Role.EXHAUST_FILL)
-			if s_cards.size() > n and not _pair_priority_ok(s_cards, play, false, trump):
+			if s_cards.size() > n and not _pair_priority_ok(s_cards, play):
 				return _verdict(false, Reason.S_PAIR_PRIORITY, Role.EXHAUST_FILL)
 			return _verdict(true, Reason.OK, Role.EXHAUST_FILL)
 		# S 牌不足领出张数：全部 S 打出 + 其他花色或主牌补足
@@ -195,22 +195,12 @@ static func filter_class(cards: Array, suit_class: int, trump: TrumpInfo) -> Arr
 	return out
 
 
-## 打尽且池多于领出张数时的对子优先校验（7.2 两处强制项）。
-## permanent_only = true：主牌轮，仅常主对子（大小王对、2 对、正R/副R 对）必须优先；
-## permanent_only = false：副牌轮，S 对子必须优先选出。
+## 打尽且池多于领出张数时的对子优先校验（7.2 两处强制项，主副同口径）：
+## 对子池 = 类内全部对子——主牌轮含常主对与主花色普通对（「常主对先挑出」仅约束
+## 挑选顺序，校验只看对子数），副牌轮 = S 对子。
 ## 判定标准：play 中完整对子数 ≥ required_pair_count（见下）。
-static func _pair_priority_ok(pool: Array, play: Array, permanent_only: bool, trump: TrumpInfo) -> bool:
-	var pool_pairs := 0
-	if permanent_only:
-		var permanents: Array = []
-		for c in pool:
-			if trump.is_permanent_trump(c):
-				permanents.append(c)
-		pool_pairs = count_identity_pairs(permanents)
-	else:
-		pool_pairs = count_identity_pairs(pool)
-	var play_pairs := count_identity_pairs(play)
-	return play_pairs >= required_pair_count(play.size(), pool_pairs)
+static func _pair_priority_ok(pool: Array, play: Array) -> bool:
+	return count_identity_pairs(play) >= required_pair_count(play.size(), count_identity_pairs(pool))
 
 
 ## 同身份两张 = 一个对子；返回最大可组成的完整对子数。

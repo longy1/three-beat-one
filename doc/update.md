@@ -8,6 +8,27 @@
 
 ## 2026-12-10
 
+- **主牌轮对子优先扩及主花色普通对（规则修订 + 引擎/AI 同步）**
+  （`core/follow_rule.gd`、`core/ai_play.gd`、`doc/三打哈规则.md` §7.2、
+  `test/test_follow.gd`、`test/test_ai_policy.gd`；用户报告「庄家出主牌拖拉机，
+  闲家有主花色对 + 副R对两对不成拖，却可以只垫副R对 + 2 单张、留住主花色对，
+  期望两对都要垫上」）：
+  - 定位：非引擎 bug——恰 4 张主牌时「主牌打尽」本就强制两对全出（非法候选被
+    MUST_EXHAUST_TRUMP 拒绝）；主牌**多于**领出张数时 AI 按旧文档「常主对优先、
+    主花色普通对不强制优先」出 副R对 + 2 散主（合法但与用户预期/common 规则
+    「无拖有对跟对」不符），分歧在规则口径本身
+  - 修订：主牌轮对子优先与副牌轮 S 对子优先同口径——对子池 = 类内全部对子，
+    须选出对子数 = min(⌊领出张数/2⌋，池中对子数)；「常主对先于主花色普通对」
+    仅约束挑选顺序，校验只看对子数；规则文档废止原豁免条款（留修订注记）
+  - 实现：`FollowRule._pair_priority_ok` 去掉 permanent_only 分歧（主副同口径，
+    判据 `count_identity_pairs(play) ≥ required_pair_count`）；原因枚举
+    PERMANENT_PAIR_PRIORITY → PAIR_PRIORITY（文案「对子必须优先选出」）；
+    `AiPlay.build_exhaust_play` 对子挑选改 常主对先（牌力升序）→ 其余对子
+    （牌力升序）→ 散张补位
+  - 测试：test_follow +1（副R对+2散主留住主花色对 → PAIR_PRIORITY 非法、两对
+    全出合法、仅一对主牌对时 required 已满足合法；既有「拆大王对」断言改新枚举）；
+    test_ai_policy +1（AI 两对全跟出 + 引擎校验互检）；189 用例全绿
+
 - **叫分模型重锚：集中手对子加分 + 闯底补对 + 全档位校准**
   （`core/ai_bidding.gd`、`test/calibrate_bidding.gd`、`test/test_ai_policy.gd`；
   用户需求「①单张多的花色估算闯底命中对子概率并更新扫荡概率；②单张多潜在副牌

@@ -205,7 +205,7 @@ func test_main_permanent_pair_no_trump_free_discard(test) -> void:
 	test.check(verdict(with_pair, [with_pair[0], with_pair[1]], lead).legal, "对照：♦2♦2 跟常主对合法")
 
 
-## 主牌拖拉机轮：主牌打尽 + 常主对子优先垫出（【强制】）
+## 主牌拖拉机轮：主牌打尽 + 对子优先（常主对先于主花色普通对，【强制】）
 func test_main_tractor_exhaust_perm_priority(test) -> void:
 	var lead := lead_of([
 		C(Card.Suit.SPADE, Card.RANK_7, 0), C(Card.Suit.SPADE, Card.RANK_7, 1),
@@ -215,12 +215,37 @@ func test_main_tractor_exhaust_perm_priority(test) -> void:
 		C(Card.Suit.SPADE, Card.RANK_5, 0), C(Card.Suit.SPADE, Card.RANK_J, 0), C(Card.Suit.SPADE, Card.RANK_Q, 0)]
 	test.check(verdict(hand, [hand[0], hand[1], hand[2], hand[3]], lead).legal, "大王对 + 主牌凑数合法")
 	test.eq(verdict(hand, [hand[0], hand[2], hand[3], hand[4]], lead).reason,
-		FollowRule.Reason.PERMANENT_PAIR_PRIORITY, "拆大王对违反常主对子优先")
+		FollowRule.Reason.PAIR_PRIORITY, "拆大王对违反对子优先")
 	var filler := C(Card.Suit.HEART, Card.RANK_A, 0)
 	var hand_with_filler: Array = [hand[0], hand[1], hand[2], hand[3], hand[4], filler]
 	var mixed := verdict(hand_with_filler, [hand[0], hand[1], hand[2], filler], lead)
 	test.check(not mixed.legal, "主牌够时不能垫进副牌")
 	test.eq(mixed.reason, FollowRule.Reason.MUST_EXHAUST_TRUMP, "主牌打尽")
+
+
+## 主牌拖拉机轮：对子优先扩及主花色普通对（用户报告回归）——两对不成拖、
+## 主牌多于张数时「副R对 + 2 单张、留住主花色对」不再合法，有几对跟几对
+func test_main_tractor_pair_priority_covers_main_suit_pairs(test) -> void:
+	var lead := lead_of([
+		C(Card.Suit.SPADE, Card.RANK_7, 0), C(Card.Suit.SPADE, Card.RANK_7, 1),
+		C(Card.Suit.SPADE, Card.RANK_8, 0), C(Card.Suit.SPADE, Card.RANK_8, 1)])
+	# 手牌：♠55（主花色对）+ ♥99（副R对）+ ♠J/♠Q 散主 + 副牌——主牌 6 > 4，挑选口径
+	var hand := [C(Card.Suit.SPADE, Card.RANK_5, 0), C(Card.Suit.SPADE, Card.RANK_5, 1),
+		C(Card.Suit.HEART, Card.RANK_9, 0), C(Card.Suit.HEART, Card.RANK_9, 1),
+		C(Card.Suit.SPADE, Card.RANK_J, 0), C(Card.Suit.SPADE, Card.RANK_Q, 0),
+		C(Card.Suit.HEART, Card.RANK_A, 0), C(Card.Suit.CLUB, Card.RANK_K, 0)]
+	# 副R对 + 2 散主（留住 ♠55）→ 对子数 1 < min(4/2, 2)=2 → 非法
+	var keep_pair := verdict(hand, [hand[2], hand[3], hand[4], hand[5]], lead)
+	test.eq(keep_pair.reason, FollowRule.Reason.PAIR_PRIORITY,
+		"副R对 + 2 散主留住主花色对 → 对子必须优先选出")
+	# 两对全出合法
+	test.check(verdict(hand, [hand[0], hand[1], hand[2], hand[3]], lead).legal, "两对全出合法")
+	# 仅一对主牌对 + 无常主对：required = min(2,1)=1 → 一对 + 2 散主合法
+	var hand_single_pair := [C(Card.Suit.SPADE, Card.RANK_5, 0), C(Card.Suit.SPADE, Card.RANK_5, 1),
+		C(Card.Suit.SPADE, Card.RANK_J, 0), C(Card.Suit.SPADE, Card.RANK_Q, 0),
+		C(Card.Suit.SPADE, Card.RANK_K, 0)]
+	test.check(verdict(hand_single_pair, hand_single_pair.slice(0, 4), lead).legal,
+		"唯一对子 + 2 散主合法（required 已满足）")
 
 
 ## 主牌拖拉机轮：主牌不足张数 → 全部主牌 + 副牌补足
