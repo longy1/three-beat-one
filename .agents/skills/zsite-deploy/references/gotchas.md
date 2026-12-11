@@ -37,8 +37,9 @@
 - **无独立 node**：一切 node 调用走 `ELECTRON_RUN_AS_NODE=1 S:/Program/ZCode/ZCode.exe`。
   `scripts/zsite-cli.sh` 已封装（自动 glob 插件最新版本号路径——插件升级后路径会变）。
 - **check 的 PATH 坑**：check 会 spawn `bash start.sh`（内部 `exec node server.mjs`）——给
-  check 注入的 PATH 项**必须绝对路径**（相对路径经 MSYS→Windows→MSYS 两次转换后丢失，
-  曾致 `node: not found`）。zsite-cli.sh 已用绝对路径前置 assets/（node shim）。
+  check 注入的 PATH 项**必须 POSIX 风格绝对路径**（`/p/repo/...`；相对路径经
+  MSYS→Windows→MSYS 两次转换后丢失，Windows 风格 `P:/repo/...` 也不识别，均曾致
+  `node: not found`）。zsite-cli.sh 已用 POSIX 绝对路径前置 assets/（node shim）。
 - `grep -c` 计数为 0 时退出码 1，会截断 `&&` 链——脚本里不要拿它当链中环节。
 - `-s` 脚本路径按 `res://` 解析：`--path` 指向别的目录时用**绝对路径**传探针脚本。
 - 探针要在服务器就绪后跑：全栈起服后 `sleep 6~8` 再发探针，否则吃「连接被拒」竞态。
