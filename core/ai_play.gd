@@ -10,10 +10,15 @@ extends RefCounted
 ## - 领出：手中牌力最大的完整牌型（拖拉机 > 对子 > 单张）
 ## - 跟牌：有同型 → 队友赢轮且庄家未出手、副牌轮握门内绝对顶张（A/2）→ 压上
 ##   （先出否认庄家同点复本，见 _teammate_cover_option）；其余队友领先出最小
-##   （不拆台），否则能赢用最小，赢不了出最小
+##   （不拆台）；能压过庄家当前牌 → 分够大 / 收官位直接抢下（必胜轮优先含分选项
+##   骑分，见 _pick_winning_grab），单牌轮前置位先估「之后队友可压概率」
+##   （_mate_beat_prob）：大概率能大 → 让牌垫分（省我方牌力，分随队友赢轮落袋；
+##   持副牌对子抬阈值——先手价值在下轮领对，见 follow_yield_on 开关组）
 ## - 下分：庄家当前领先且未现身牌中仍有同型能压过其当前牌（队友可能握有）→ 垫分进该轮；
 ##   确定无人能压（如双大王已现身、庄家出小王）→ 保留分牌
-## - 杀/垫：无领出花色时，桌面 ≥10 分或最后一手且能压过 → 最小杀；否则垫最差牌
+## - 杀/垫：无领出花色时，桌面 ≥10 分或最后一手且能压过 → 最小杀
+##   （闲家收官位桌面零分且无副牌对不空杀——主牌留给大分轮；持副对可杀主夺先手
+##   领对，见 kill_pair_lead_on）；否则垫最差牌
 ##   （防守方在队友领先时垫分喂队友）；垫牌避开队友已清的副花色（每门留一家闲家守门，
 ##   按庄家剩牌量动态放宽：残局守门无意义则解除避让），并按花色顶牌分级：
 ##   顶 ≤10 无赢张的门尽早清理，含 K/A 的门更多保留
@@ -209,7 +214,7 @@ static func choose_play(hand: Array, trump: TrumpInfo, plays: Array, seat: int, 
 
 	# 1) 有同牌型 → 必须跟：队友赢轮且庄家尚未出手、副牌轮握门内绝对顶张（A/2）
 	#   → 直接压上（否认庄家同点复本，见 _teammate_cover_option）；
-	#   其余队友领先出最小（不拆台）；否则能赢用最小，赢不了出最小
+	#   其余队友领先出最小（不拆台）；压不住时跟牌优先无分（不在庄家赢轮白送分）
 	if FollowRule.has_type(hand, s_class, lead.type, trump):
 		var options := list_type_options(hand, s_class, lead.type, trump)
 		options.sort_custom(_option_power_asc)
@@ -224,31 +229,69 @@ static func choose_play(hand: Array, trump: TrumpInfo, plays: Array, seat: int, 
 				if not cover.is_empty():
 					return cover.cards
 			return options[0].cards
+		var winning: Array = []
 		for opt in options:
 			if opt.power > beat_power:
-				return opt.cards
-		# 压不住且队友也难压：跟牌里优先无分的（不在庄家赢轮白送分）
-		if not teammate_may_beat:
+				winning.append(opt)
+		if winning.is_empty():
+			# 压不住且队友也难压：跟牌里优先无分的（不在庄家赢轮白送分）
+			if not teammate_may_beat:
+				for opt in options:
+					var has_pts := false
+					for c in opt.cards:
+						if c.points() > 0:
+							has_pts = true
+							break
+					if not has_pts:
+						return opt.cards
+			return options[0].cards
+		# 能压过当前牌：闲家压庄家后必胜（队友不压己方胜牌、庄家已出手）→
+		# 含分选项骑分（5/10/K 随稳赢轮落袋，见 _pick_winning_grab）；
+		# 庄家压闲家后仍可能被后位闲家反压（骑分 = 送分）→ 保持最小牌力。
+		# 分够大（≥10）稳收、收官位全信息、对子/拖拉机轮与庄家本家 → 直接抢下；
+		# 单牌轮前置位估「之后队友可压概率」（_mate_beat_prob）——够高则让牌
+		# 出同型小牌省赢张（分牌优先喂进队友赢轮）
+		var grab: Dictionary = _pick_winning_grab(winning) if i_am_defender else winning[0]
+		if not i_am_defender or trick_points >= 10 or last_seat \
+				or lead.type != Combo.Type.SINGLE:
+			return grab.cards
+		# 让牌阈值分档：持副牌对子（先手领对价值）> 喂分（分可能被庄家收走）
+		# > 纯让位（无分可喂，最坏只丢先手——低门槛多省赢张）
+		var yield_p_here: float
+		if _holds_side_pair(hand, trump):
+			yield_p_here = pair_keep_p
+		else:
+			yield_p_here = yield_p_junk
 			for opt in options:
-				var has_pts := false
+				if opt.power > beat_power:
+					break
+				var feedable := false
 				for c in opt.cards:
 					if c.points() > 0:
-						has_pts = true
+						feedable = true
 						break
-				if not has_pts:
-					return opt.cards
-		return options[0].cards
+				if feedable:
+					yield_p_here = yield_p
+					break
+		if follow_yield_on and _mate_beat_prob(beat_power, s_class, history, plays,
+				hand, trump, trump_void, banker_seat, banker_cards) >= yield_p_here:
+			return _pick_yield_follow(options, beat_power)
+		return grab.cards
 
 	# 2) 有该类牌但不成型 → 打尽（含优先对子），必输本轮
 	var class_cards := FollowRule.filter_class(hand, s_class, trump)
 	if not class_cards.is_empty():
 		return build_exhaust_play(class_cards, hand, lead.cards.size(), s_class, trump)
 
-	# 3) 无该类牌：杀（可选，桌面有分或最后一手才动用）或垫
+	# 3) 无该类牌：杀（可选，桌面有分或值得时才动用）或垫
 	var kills := list_type_options(hand, TrumpInfo.CLASS_TRUMP, lead.type, trump)
 	if not kills.is_empty() and not winner_is_teammate:
 		kills.sort_custom(_option_power_asc)
-		if trick_points >= 10 or last_seat:
+		var may_kill := trick_points >= 10 or last_seat
+		if may_kill and i_am_defender and last_seat and trick_points < 5 \
+				and not (kill_pair_lead_on and _holds_side_pair(hand, trump)):
+			may_kill = false  # 闲家收官零分不空耗主牌（持副对例外：杀主夺先手下轮领对）
+		if may_kill:
 			for opt in kills:
 				if opt.power > beat_power:
 					return opt.cards
@@ -610,6 +653,127 @@ static func _teammate_cover_option(options: Array, beat_power: int) -> Dictionar
 	return {}
 
 
+## 必胜抢下的选牌：本轮我压过庄家后队友不会再压己方胜牌、庄家已出手 → 胜负已定，
+## 优先含分牌的牌力最小选项（5/10/K 天然排在 J/Q/A 之下）让分随稳赢轮落袋，
+## 无分选项退最小牌力。winning 须已按牌力升序。
+static func _pick_winning_grab(winning: Array) -> Dictionary:
+	if point_ride_on:
+		for opt in winning:
+			for c in opt.cards:
+				if c.points() > 0:
+					return opt
+	return winning[0]
+
+
+## 前置让牌的选牌：出同型压不过的小牌——分牌优先喂分（分随队友赢轮落袋，
+## 点数小者先垫：留 K/10 作后续赢张），无分垫最小（纯让位，不喂白分）。
+## options 须已按牌力升序；beat_power 为庄家当前牌力。
+static func _pick_yield_follow(options: Array, beat_power: int) -> Array:
+	for opt in options:
+		if opt.power > beat_power:
+			break
+		for c in opt.cards:
+			if c.points() > 0:
+				return opt.cards
+	for opt in options:
+		if opt.power <= beat_power:
+			return opt.cards
+	return options[0].cards
+
+
+## 本家是否持有副牌对子（含领出花色内的对——跟单用一张，留一对下轮领）
+static func _holds_side_pair(hand: Array, trump: TrumpInfo) -> bool:
+	for s in Card.NORMAL_SUITS:
+		if not FollowRule.list_pairs(hand, s, trump).is_empty():
+			return true
+	return false
+
+
+## 之后队友仍能压过庄家当前牌的概率（0~1，单牌轮让牌前置条件，超几何近似）：
+## 未见 = 全副牌 − 历史 − 本轮 − 我手牌（含底牌死牌）；压制牌 = 同类更高单牌
+## ＋（领出为副牌时）未现身主牌杀。这些牌只有落进之后队友手里才有效：
+## 庄家已出手（其手中压制牌本轮无用）、底牌死牌、公示无主的队友不能杀
+## （主牌压制按可杀人数比例折减）、历史推断缺门的队友不能跟同型
+## （同型压制按比例折减）。之后队友持牌量 ≈ 总其他玩家持牌 − 庄家剩牌，
+## 按人数均摊（未知庄家剩牌按均值估）；抽样槽位 s 张里一张压制牌都没有的
+## 概率 = Π (N−k−i)/(N−i)，P = 1 − 该积。出牌决策零随机，此估计同种子可复现。
+static func _mate_beat_prob(ref_power: int, s_class: int, history: Array, current_plays: Array,
+		my_hand: Array, trump: TrumpInfo, trump_void: Array, banker_seat: int,
+		banker_cards: int) -> float:
+	var seen := {}
+	var played := 0
+	for th in history:
+		for p in th.plays:
+			for c in p.cards:
+				seen[c.key()] = true
+				played += 1
+	for p in current_plays:
+		for c in p.cards:
+			seen[c.key()] = true
+			played += 1
+	for c in my_hand:
+		seen[c.key()] = true
+	# 之后出手的队友座位（领出起顺时针轮转；庄家已出手不算）
+	var lead_seat: int = current_plays[0].seat
+	var mates_after: Array = []
+	for pos in range(current_plays.size() + 1, 4):
+		var t: int = (lead_seat + pos) % 4
+		if t != banker_seat:
+			mates_after.append(t)
+	if mates_after.is_empty():
+		return 0.0
+	var m := mates_after.size()
+	# 压制牌计数：同类更高单牌 + 未现身主牌（副牌轮任意主牌单张即可杀）
+	var k_side := 0
+	var k_trump := 0
+	for c in Card.full_deck():
+		if seen.has(c.key()):
+			continue
+		if trump.is_trump(c):
+			if s_class != TrumpInfo.CLASS_TRUMP or trump.card_power(c) > ref_power:
+				k_trump += 1
+		elif trump.effective_suit(c) == s_class and trump.card_power(c) > ref_power:
+			k_side += 1
+	# 公示无主的队友不能杀主、缺门的队友不能跟同型：按可用人比例折减
+	var voids := _infer_suit_voids(history, trump)
+	var side_capable := 0
+	var trump_capable := 0
+	for t in mates_after:
+		var v: Dictionary = voids.get(t, {})
+		if not v.has(s_class):
+			side_capable += 1
+		if trump_void.size() == 4 and trump_void[t]:
+			continue
+		trump_capable += 1
+	var k := 0
+	if s_class == TrumpInfo.CLASS_TRUMP:
+		k = int(k_trump * float(trump_capable) / m + 0.5)
+	else:
+		k = int(k_side * float(side_capable) / m + 0.5) \
+				+ int(k_trump * float(trump_capable) / m + 0.5)
+	if k <= 0:
+		return 0.0
+	# 抽样槽位：未见牌分布在之后队友 / 庄家剩牌 / 底牌之间（底牌 8 张死牌不进手）
+	var unseen_total: int = 84 - played - my_hand.size()
+	var others_total: int = unseen_total - 8
+	var banker_est: int = banker_cards
+	if banker_est < 0:
+		banker_est = others_total / 3
+	var mate_total: int = maxi(0, others_total - banker_est)
+	var slots: int = int(round(float(mate_total) * m / 2.0))
+	if slots <= 0:
+		return 0.0
+	var no_beat := 1.0
+	for i in slots:
+		var denom: int = unseen_total - i
+		if denom <= 0:
+			break
+		no_beat *= float(maxi(0, unseen_total - k - i)) / denom
+		if no_beat <= 0.0:
+			break
+	return 1.0 - no_beat
+
+
 ## 打尽出牌：类牌不足张数 → 全出 + 补最差牌；多于张数 → 强制对子优先 + 最小牌
 ## （对子池 = 类内全部对子；主牌轮常主对先于主花色普通对挑出，与
 ## FollowRule._pair_priority_ok 同口径：required_pair_count）
@@ -714,6 +878,12 @@ static var capture_top_only := false       ## 仅保护捕获门顶张（门内�
 static var capture_gate_void := false      ## 捕获门候选排除庄家已知缺门（缺门胜张无捕获价值）
 static var cover_ace_on := true            ## 队友赢轮顶张压制总开关
 static var capture_min_top := Card.RANK_K  ## 捕获门设立门槛（候选门顶牌牌力下限）
+static var follow_yield_on := true         ## 单牌轮前置让牌下分总开关（庄家领先 + 队友可压 → 垫分省牌力）
+static var yield_p := 0.55                 ## 喂分让牌阈值：之后队友可压概率 ≥ 此值才喂（分可能被庄家收走）
+static var yield_p_junk := 0.35            ## 纯让位阈值：无分可喂时垫小牌省赢张（最坏只丢先手，门槛更低）
+static var pair_keep_p := 0.70             ## 持副牌对子时的让牌阈值（抬高 → 更愿意抢先手下轮领对）
+static var point_ride_on := true           ## 必胜跟牌优先含分选项骑分（5/10/K 随稳赢轮落袋）
+static var kill_pair_lead_on := true       ## 闲家收官位持副对杀主夺先手（零分轮不空杀的例外许可）
 
 
 static func _card_power_asc(trump: TrumpInfo) -> Callable:

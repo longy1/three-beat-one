@@ -10,33 +10,40 @@ const GAMES_PER_VARIANT := 2000
 const STEP_LIMIT := 3000
 
 ## 变体组：现行策略为基准，其余为单项消融与门槛扰动
+## 本次实验：单牌轮前置让牌阈值扫描（yield_p 喂分 / yield_p_junk 纯让位）
 const VARIANTS := [
-	{name = "late_gate+cover(候选)", capture = true, cover = true, all_void = true, late = true},
-	{name = "void_gate+cover", capture = true, cover = true, all_void = true, late = false},
-	{name = "no_capture+cover", capture = false, cover = true, all_void = false, late = false},
-	{name = "capture全开(参考)", capture = true, cover = true, all_void = false, late = false},
+	{name = "baseline旧抢大", y = false, jp = 0.35},
+	{name = "uniform0.55", y = true, jp = 0.55},
+	{name = "junk0.35", y = true, jp = 0.35},
+	{name = "junk0.25", y = true, jp = 0.25},
 ]
 
 
 func _initialize() -> void:
 	var results := {}
 	for v in VARIANTS:
-		AiPlay.capture_suit_on = v.capture
-		AiPlay.capture_all_void_only = v.all_void
-		AiPlay.capture_late_only = v.late
-		AiPlay.cover_ace_on = v.cover
+		AiPlay.capture_suit_on = true
+		AiPlay.capture_all_void_only = true
+		AiPlay.capture_late_only = false
+		AiPlay.cover_ace_on = true
 		AiPlay.capture_gate_void = false
 		AiPlay.capture_min_top = Card.RANK_K
+		AiPlay.follow_yield_on = v.y
+		AiPlay.point_ride_on = true
+		AiPlay.kill_pair_lead_on = true
+		AiPlay.yield_p = 0.55
+		AiPlay.yield_p_junk = v.jp
+		AiPlay.pair_keep_p = 0.70
 		results[v.name] = _run_batch()
 		print("done variant=%s n=%d win%%=%.2f" % [v.name, results[v.name].n,
 			100.0 * results[v.name].wins / maxf(1.0, results[v.name].n)])
-	# 恢复默认（现行策略），防串扰后续使用
-	AiPlay.capture_suit_on = false
-	AiPlay.capture_all_void_only = true
-	AiPlay.capture_late_only = false
-	AiPlay.cover_ace_on = true
-	AiPlay.capture_gate_void = false
-	AiPlay.capture_min_top = Card.RANK_K
+	# 恢复默认（候选策略），防串扰后续使用
+	AiPlay.follow_yield_on = true
+	AiPlay.point_ride_on = true
+	AiPlay.kill_pair_lead_on = true
+	AiPlay.yield_p = 0.55
+	AiPlay.yield_p_junk = 0.35
+	AiPlay.pair_keep_p = 0.70
 	_print_report(results)
 	quit(0)
 
