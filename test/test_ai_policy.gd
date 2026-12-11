@@ -400,6 +400,28 @@ func test_mate_void_dump_keeps_big_trumps(test) -> void:
 		[hand[2], hand[3], hand[4]], "庄家垫牌不掉主牌（闲家无主公示时主牌恰是赢张）")
 
 
+## 垫牌主牌组：大小王是绝对赢张，被迫垫主时排带分主牌（10/K）之后最末保留
+## （用户纠正：R=10/K 时整门 10/K 皆常主，点数升序曾把王先垫出去）；喂分与
+## mate_void 降档口径不变
+func test_dump_keeps_jokers_over_point_trumps(test) -> void:
+	# R=10：♣10 是副R（10 分常主）——被迫垫主先垫无分小主，♣10 次之，小王最末
+	var t10 := TrumpInfo.new(Card.Suit.HEART, Card.RANK_10)
+	var hand := [C(Card.Suit.JOKER, Card.RANK_SMALL_JOKER, 0), C(Card.Suit.CLUB, Card.RANK_10, 0),
+		C(Card.Suit.HEART, Card.RANK_7, 0)]
+	test.eq(AiPlay.build_discard(hand, t10, 1), [hand[2]], "被迫垫主先垫无分小主 ♥7")
+	test.eq(AiPlay.build_discard(hand, t10, 2), [hand[2], hand[1]],
+		"10 分副R 先于小王垫出（王最末保留）")
+	# R≠10/K：主花色 K（10 分）同样先于王
+	var t9 := TrumpInfo.new(Card.Suit.HEART, Card.RANK_9)
+	var hand2 := [C(Card.Suit.JOKER, Card.RANK_SMALL_JOKER, 0), C(Card.Suit.HEART, Card.RANK_K, 0)]
+	test.eq(AiPlay.build_discard(hand2, t9, 1), [hand2[1]], "10 分主花色 K 先于小王垫出")
+	# 喂分口径不变：带分主牌先喂（王仍最末）
+	test.eq(AiPlay.build_discard(hand2, t9, 1, true), [hand2[1]], "喂分口径：带分主牌先喂")
+	# mate_void 降档口径不变：带分主牌降为可垫档先垫，王照旧不垫
+	test.eq(AiPlay.build_discard(hand, t10, 1, false, [], [], true, true), [hand[1]],
+		"mate_void：10 分副R 降档先垫，王照旧保留")
+
+
 ## 捕获门（用户口径「主花色」）：每家闲家认本家最强副花色（顶 ≥K）为捕获门，
 ## 垫牌留牌优先级高于其它所有副花色——门内顶张压轴、门内分牌随顶张保留，
 ## 别门牌（含分牌）先清尽；门内无分非顶张照旧先垫；顶 <K 不设捕获门（旧行为）。

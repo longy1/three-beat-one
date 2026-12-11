@@ -900,7 +900,9 @@ static func _pair_power_asc(trump: TrumpInfo) -> Callable:
 ## → 无主闲家特例：5 与无分牌同档（留 5 无赢张价值，尽早甩出）、聚焦门最先清
 ## → 队友已无主特例：主牌分（带分主牌）降为可垫档——此时主牌集中在我与庄家手中，
 ##   庄家领主逼牌必抽走小分主、拿去杀也会被更大的主盖掉，留分不如留大牌
-##   （无分大牌主照旧最后保留）→ 花色强弱分级（弱门先清，按顶牌牌力细化）
+##   （无分大牌主照旧最后保留）
+## → 非喂分主牌组：大小王绝对赢张垫最末（带分主牌 10/K 先于王，见排序体内注）
+## → 花色强弱分级（弱门先清，按顶牌牌力细化）
 ## → avoid_suits 花色靠后（守门协调）→ 牌力低者在前
 ## 捕获门（capture_suit ≥ 0 且非喂分）：门内顶张（档 4）与门内分牌（档 3）插到
 ## 别门分牌（档 2）之后垫出、主牌（档 5）之前——留牌优先级高于一切其它副花色，
@@ -923,6 +925,16 @@ static func _dump_key_asc(trump: TrumpInfo, feed: bool, avoid_suits: Array,
 			var tb := _dump_tier(trump, b, capture_suit, capture_top, no_trump)
 			if ta != tb:
 				return ta < tb
+		# 非喂分的主牌组：大小王是绝对赢张（唯一压得住一切杀/逼牌的存在，
+		# 赢轮还能收下全场喂分）——被迫垫主时排在带分主牌（10/K，含 R=10/K 时
+		# 整门常主 10/K）之后最末保留；点数升序口径会把王排在带分主牌之前，
+		# R=10/K 时误序被放大（用户定夺纠正）。喂分口径不变：喂分先甩带分主牌，
+		# 王仍最末；mate_void 降档路径（带分主牌降为可垫档）不受影响
+		if at == 1 and not feed:
+			var aj := 1 if a.is_joker() else 0
+			var bj := 1 if b.is_joker() else 0
+			if aj != bj:
+				return aj < bj
 		var ap: int = a.points()
 		var bp: int = b.points()
 		if no_trump and not feed:
