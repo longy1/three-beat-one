@@ -4,6 +4,8 @@
 
 - **项目规范**：[AGENTS.md](./AGENTS.md)（总体规范/协作约定，随实现同步更新）；编码规范：[doc/coding.md](./doc/coding.md)（架构/GDScript/Godot 最佳实践/UI 布局/测试，编码时查阅）
 - **重构规范**：[doc/重构规范.md](./doc/重构规范.md)（兜底代码根治协议、模块拆分原则、HTML 导出验收工作流、C/S 预留约定）
+- **决策记录**：[doc/决策记录.md](./doc/决策记录.md)（仍然生效的关键决策与用户定夺，按领域分节：AI 策略 /
+  联机/牌桌表现层/工程协作/部署）；逐次改动的细节归档：[doc/update.md](./doc/update.md)
 - 规则唯一依据：[doc/三打哈规则.md](./doc/三打哈规则.md)（含附录 A 完整推演、附录 B 单轮决策流程）
 - 技术决策与里程碑：[doc/三打哈-Godot工程计划.md](./doc/三打哈-Godot工程计划.md)
 
@@ -41,9 +43,10 @@ font/     中文字体子集（Web 导出必需：浏览器无系统字体回退
 theme/    default.tres 默认字体主题
 tool/     subset_font.py 字体子集化脚本
 test/     测试框架 + 共享基类（test_base / ui_test_base）+ 套件注册（suite_registry）+
-          15 套件 187 用例（规则/剧本/AI 不变量/架构守护/存储/组件/主流程/UI 回归/遮挡回归/联机回环）
+          15 套件 198 用例（规则/剧本/AI 不变量/架构守护/存储/组件/主流程/UI 回归/遮挡回归/联机回环）
           + smoke_ui.gd 冒烟 + calibrate_bidding.gd 叫分校准工具
-doc/      三打哈规则（唯一规则依据）、三打哈-Godot工程计划、重构规范、update（代码变更史归档）
+doc/      三打哈规则（唯一规则依据）、三打哈-Godot工程计划、重构规范、coding（编码规范）、
+          决策记录（关键决策与用户定夺）、update（变更细节归档）
 static/   ui-mockup.svg 界面区域图（含联机屏）
 AGENTS.md 项目规范
 启动联机服务器.bat  一键启动无头联机服务器（用 %GODOT_PATH%，端口 9080）

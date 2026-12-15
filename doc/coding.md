@@ -29,7 +29,7 @@
 - 静态工厂优先：`CardWidget.create()`、`Combo.detect()` 等静态构造；策略函数全部 `static`（AiPolicy 门面共享 `static var rng`，`_static_init` 中 randomize）。
 - 注释与文档字符串用中文，函数头 `##` 说明职责与规则依据。
 - **代码零更新记录（2026-11-18 起，机器守护）**：任何代码文件（`.gd` 等）内**禁止日期戳与变更记录式注释**（如「20XX-XX-XX 新增/改为/回退」「旧版如何现在如何」「用户定夺 20XX」）——代码注释只描述**当前行为与规则出处**；这类内容一律写进 `doc/update.md`（按日期倒序归档，`test_no_changelog_comments` 全 .gd 扫描违规即红）。不带日期的设计缘由/回归用例来源（§5）不在禁列。
-- **文档引用用令牌（机器守护）**：注释指向上游文档一律用短令牌、**禁止写完整路径**——`[规N]` 规则文档 / `[码N]` 本文件 / `[构N]` 重构规范 / `[史]` update.md / `[划N]` 工程计划；解码注册表在 AGENTS.md §5 文档同步要求（`test_doc_tokens_valid` 校验令牌已注册且节号真实存在）。例：`（[码4] 手牌交互）`、`（架构遵循 [构7]）`、`（迁 [史]）`。
+- **文档引用用令牌（机器守护）**：注释指向上游文档一律用短令牌、**禁止写完整路径**——`[规N]` 规则文档 / `[码N]` 本文件 / `[构N]` 重构规范 / `[决N]` 决策记录 / `[史]` update.md / `[划N]` 工程计划；解码注册表在 AGENTS.md §5 文档同步要求（`test_doc_tokens_valid` 校验令牌已注册且节号真实存在）。例：`（[码4] 手牌交互）`、`（架构遵循 [构7]）`、`（口径见 [决1]）`、`（迁 [史]）`。
 - 命名：类名 PascalName；私有成员 `_` 前缀；信号回调 `_on_<signal>`。
 - 跨组件共用常量放单一事实源（如 `UiStyle.MAIN_TABLE_CENTER`），禁止两份「应该相等」的数字。
 
@@ -60,6 +60,8 @@
 - **ScrollContainer 最小尺寸为 0**：放入自适应容器（VBox/PanelContainer）会整层塌缩，内容全部裁剪不可见——弹层滚动区必须按内容行数设置 `custom_minimum_size`（PileViewer 历史弹层 2026-11-17 回归）。
 - **复用 Timer 的回调单槽化（2026-11-18 联机踩坑）**：one_shot Timer 复用做调度器时，`timeout.connect(action)` 每次调度都会叠加连接——改为单槽「待执行 Callable + 固定回调」（`_pending_ai` 模式）；同理，测试里对**多发信号**（如 remote_action）挂 `CONNECT_ONE_SHOT` 会被首个无关发射消费掉。
 - **跨场景存活组件**：需要跨 `change_scene_to_file` 存活的状态挂 `tree.root` 直属节点（联机 `NetClient`，名字固定便于 `get_node_or_null` 定位），自毁走 `queue_free.call_deferred()`；本项目维持零 autoload。
+- **GDScript 三元表达式的右值是无类型 Array**：`cond ? a : b` 的结果不能赋给 `Array[String]`（赋值处脚本中止，refresh 遗留半构建的旧子件）——改用逐个 `append` 写法（2026-12-09 CardWidget corner_chip 踩坑）。
+- **Button 没有 `get_theme_font_size_override`**：读按钮生效字号用 `get_theme_font_size("font_size")`（有 override 时即 override 值）——调用不存在的 theme override getter 会让 `_ready` 中止，依赖它的字段保持 Nil、连带还原逻辑全崩（2026-12-04 布局档案 capture 踩坑）。
 
 **资源与字体**
 - 中文显示依赖打包字体（浏览器无系统回退）：文案新增字符后**必须重跑 `python -I tool/subset_font.py`** 再导出，否则豆腐块。

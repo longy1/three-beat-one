@@ -95,7 +95,7 @@ func test_no_changelog_comments(test) -> void:
 
 
 ## 文档引用令牌守护（注册表单一事实源 = AGENTS.md §5 文档同步要求）：代码里的
-## [规N]/[码N]/[构N]/[史]/[划N] 必须已注册，且带节号时该节号真实存在于目标文档的
+## [规N]/[码N]/[构N]/[决N]/[史]/[划N] 必须已注册，且带节号时该节号真实存在于目标文档的
 ## 「## N.」标题。文档改名/搬迁只改注册表一处，悬空引用由本用例抓红。
 func _doc_sections(path: String) -> Dictionary:
 	var sections := {}
@@ -117,11 +117,12 @@ func test_doc_tokens_valid(test) -> void:
 		"规": "res://doc/三打哈规则.md",
 		"码": "res://doc/coding.md",
 		"构": "res://doc/重构规范.md",
+		"决": "res://doc/决策记录.md",
 		"史": "res://doc/update.md",
 		"划": "res://doc/三打哈-Godot工程计划.md",
 	}
 	var token_re := RegEx.new()
-	test.check(token_re.compile("\\[([规码构史划])([0-9.]*)\\]") == 0, "令牌正则可编译")
+	test.check(token_re.compile("\\[([规码构决史划])([0-9.]*)\\]") == 0, "令牌正则可编译")
 	var section_cache := {}
 	var files: Array = []
 	for d in ["res://core", "res://net", "res://script", "res://server", "res://test", "res://tool"]:
