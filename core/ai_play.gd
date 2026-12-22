@@ -563,7 +563,7 @@ static func _infer_suit_voids(history: Array, trump: TrumpInfo) -> Dictionary:
 
 
 ## 领出策略（角色化：甩牌与破坏副牌增补）：
-## - 庄家：⓪三家均已公示无主 → 7.3 甩主牌（每次最多 4 张，逼三家各垫 n 张压缩闲家牌力）
+## - 庄家：⓪三家均已公示无主 → 7.3 甩主牌（每次最多 DUMP_CAP 张，逼三家各垫 n 张压缩闲家牌力）
 ##   ①握顶张（大王对/四王）先出最高常主对勾引（藏强牌诱闲家下分/耗牌）——
 ##     只出数牌确认闲家无人能压的（未现身牌里无更高对子），不赌
 ##   ②弱主（无王 ≤5 张）且有副对 → 先出最小主牌单张逼闲家放主
@@ -621,13 +621,13 @@ static func _choose_lead(hand: Array, trump: TrumpInfo, seat: int, banker_seat: 
 		# ⓪ 7.3 甩牌：三家均已公示无主 → 甩主牌。
 		# 甩 n 张逼三家各垫 n 张（一轮挤压 3n 张），闲家手里的分牌会被强制垫出而作废；
 		# 闲家皆无主后我方余下的副牌组合本就稳赢，无须再留主配合。
-		# 每次最多甩 4 张（用户定夺：太多看不清）；主牌更多时下一轮继续甩。
+		# 每次最多甩 DUMP_CAP 张（用户定夺：一次太多看不清）；主牌更多时下一轮继续甩。
 		if defenders_void >= 3 and trump_count >= 2:
 			var dump: Array = []
 			for c in hand:
 				if trump.is_trump(c):
 					dump.append(c)
-			return dump.slice(0, 4)
+			return dump.slice(0, DUMP_CAP)
 		# ① 藏强勾引：握顶张且另有常主对 → 先出最高常主对（顶张留到后手收割）。
 		# 只出数牌确认 100% 最大的：未现身牌（全副 − 已出 − 本手牌）里没有能压过它的
 		# 对子——闲家按「未现身的更高对子可能在队友手里」垫分，实则全在本家手中；
@@ -1056,6 +1056,7 @@ static func _option_power_asc(a, b) -> bool:
 
 
 ## 守门避让三档阈值（按庄家剩牌量，见 _guard_avoid_suits）
+const DUMP_CAP := 5            ## 7.3 甩主牌单次张数上限（用户定夺：一次太多看不清）
 const GUARD_FULL_MAX := 16    ## 剩牌 > 此值：全量避让
 const GUARD_PARTIAL_MIN := 8  ## 剩牌 ≤ 此值：守门解除；中间档只避让深清门
 const GUARD_DEEP_SHED := 4    ## 中间档的「深清」判定：队友垫牌累计张数下限
