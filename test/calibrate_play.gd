@@ -10,12 +10,15 @@ const GAMES_PER_VARIANT := 2000
 const STEP_LIMIT := 3000
 
 ## 变体组：现行策略为基准，其余为单项消融与门槛扰动
-## 本次实验：单牌轮前置让牌阈值扫描（yield_p 喂分 / yield_p_junk 纯让位）
+## 本次实验：队友明显更强时尽量下分——情况 2 队友赢轮胜局已定跟牌下最多分
+## （feed_mate_win_on）/ 情况 1 主牌单牌轮数牌定位「之后的队友必压」
+## （mate_certain_feed_on）与可选的领出口径推断（infer_single_lead_on），逐级叠加；
+## 末变体为可选加严（台架零增益，生产默认关闭）
 const VARIANTS := [
-	{name = "baseline旧抢大", y = false, jp = 0.35},
-	{name = "uniform0.55", y = true, jp = 0.55},
-	{name = "junk0.35", y = true, jp = 0.35},
-	{name = "junk0.25", y = true, jp = 0.25},
+	{name = "baseline旧最小跟", fw = false, mc = false, il = false},
+	{name = "feedWin", fw = true, mc = false, il = false},
+	{name = "certain", fw = true, mc = true, il = false},
+	{name = "certain+lead", fw = true, mc = true, il = true},
 ]
 
 
@@ -28,12 +31,15 @@ func _initialize() -> void:
 		AiPlay.cover_ace_on = true
 		AiPlay.capture_gate_void = false
 		AiPlay.capture_min_top = Card.RANK_K
-		AiPlay.follow_yield_on = v.y
+		AiPlay.follow_yield_on = true
 		AiPlay.point_ride_on = true
 		AiPlay.kill_pair_lead_on = true
 		AiPlay.yield_p = 0.55
-		AiPlay.yield_p_junk = v.jp
+		AiPlay.yield_p_junk = 0.35
 		AiPlay.pair_keep_p = 0.70
+		AiPlay.feed_mate_win_on = v.fw
+		AiPlay.mate_certain_feed_on = v.mc
+		AiPlay.infer_single_lead_on = v.il
 		results[v.name] = _run_batch()
 		print("done variant=%s n=%d win%%=%.2f" % [v.name, results[v.name].n,
 			100.0 * results[v.name].wins / maxf(1.0, results[v.name].n)])
@@ -44,6 +50,9 @@ func _initialize() -> void:
 	AiPlay.yield_p = 0.55
 	AiPlay.yield_p_junk = 0.35
 	AiPlay.pair_keep_p = 0.70
+	AiPlay.feed_mate_win_on = true
+	AiPlay.mate_certain_feed_on = true
+	AiPlay.infer_single_lead_on = false
 	_print_report(results)
 	quit(0)
 

@@ -16,6 +16,10 @@ extends RefCounted
 ##   持副牌对子抬阈值——先手价值在下轮领对，见 follow_yield_on 开关组）
 ## - 下分：庄家当前领先且未现身牌中仍有同型能压过其当前牌（队友可能握有）→ 垫分进该轮；
 ##   确定无人能压（如双大王已现身、庄家出小王）→ 保留分牌
+## - 队友明显更强时尽量下分（见 feed_mate_win_on / mate_certain_feed_on）：队友已赢轮且
+##   庄家已出手或已无法压过（_banker_cannot_beat）→ 跟牌出分最多的选项；庄家领先的主牌
+##   单牌轮，之后的队友必持压制牌（_mate_beat_certain 数牌定位）→ 压不过时下最多的分、
+##   能压时喂分不少于骑分则让牌留赢张
 ## - 杀/垫：无领出花色时，桌面 ≥10 分或最后一手且能压过 → 最小杀
 ##   （闲家收官位桌面零分且无副牌对不空杀——主牌留给大分轮；持副对可杀主夺先手
 ##   领对，见 kill_pair_lead_on）；否则垫最差牌
@@ -212,6 +216,22 @@ static func choose_play(hand: Array, trump: TrumpInfo, plays: Array, seat: int, 
 	var teammate_may_beat: bool = i_am_defender and cur.seat == banker_seat and plays.size() <= 2 \
 		and _unseen_can_beat(winner_combo, history, plays, hand, trump)
 
+	# 胜局已定的尽量下分（用户需求「队友明显强于庄家时尽量下分」）：
+	# ① 队友当前领先，庄家已出手（剩余出手者全是队友）或已无法压过队友的牌
+	# ② 庄家当前领先的主牌单牌轮，之后的队友必持压制牌（数牌定位）——两种情形
+	# 都按「本轮分归闲家」处理，跟牌不再出最小牌力而是出分最多的选项
+	var banker_played := false
+	for p in plays:
+		if p.seat == banker_seat:
+			banker_played = true
+			break
+	var mate_sure_win: bool = winner_is_teammate and feed_mate_win_on and (banker_played \
+		or _banker_cannot_beat(winner_combo, history, plays, hand, trump, trump_void, banker_seat))
+	var mate_certain: bool = mate_certain_feed_on and i_am_defender and cur.seat == banker_seat \
+		and s_class == TrumpInfo.CLASS_TRUMP and lead.type == Combo.Type.SINGLE \
+		and _mate_beat_certain(beat_power, history, plays, hand, trump, seat, trump_void,
+			banker_seat, banker_cards)
+
 	# 1) 有同牌型 → 必须跟：队友赢轮且庄家尚未出手、副牌轮握门内绝对顶张（A/2）
 	#   → 直接压上（否认庄家同点复本，见 _teammate_cover_option）；
 	#   其余队友领先出最小（不拆台）；压不住时跟牌优先无分（不在庄家赢轮白送分）
@@ -219,11 +239,8 @@ static func choose_play(hand: Array, trump: TrumpInfo, plays: Array, seat: int, 
 		var options := list_type_options(hand, s_class, lead.type, trump)
 		options.sort_custom(_option_power_asc)
 		if winner_is_teammate:
-			var banker_played := false
-			for p in plays:
-				if p.seat == banker_seat:
-					banker_played = true
-					break
+			if mate_sure_win:
+				return _pick_feed_follow(options)  # 胜局已定：分最多的跟牌喂进队友赢轮
 			if cover_ace_on and not banker_played and s_class != TrumpInfo.CLASS_TRUMP:
 				var cover := _teammate_cover_option(options, beat_power)
 				if not cover.is_empty():
@@ -234,6 +251,8 @@ static func choose_play(hand: Array, trump: TrumpInfo, plays: Array, seat: int, 
 			if opt.power > beat_power:
 				winning.append(opt)
 		if winning.is_empty():
+			if mate_certain:
+				return _pick_feed_follow(options)  # 之后的队友必压：下最多的分
 			# 压不住且队友也难压：跟牌里优先无分的（不在庄家赢轮白送分）
 			if not teammate_may_beat:
 				for opt in options:
@@ -252,6 +271,18 @@ static func choose_play(hand: Array, trump: TrumpInfo, plays: Array, seat: int, 
 		# 单牌轮前置位估「之后队友可压概率」（_mate_beat_prob）——够高则让牌
 		# 出同型小牌省赢张（分牌优先喂进队友赢轮）
 		var grab: Dictionary = _pick_winning_grab(winning) if i_am_defender else winning[0]
+		if mate_certain:
+			# 之后的队友必压：喂分不少于骑分则让牌（赢张留手，分随队友赢轮落袋），
+			# 否则骑分抢下——两种着法本轮都归闲家，只比桌面下分多少
+			var non_winning: Array = []
+			for opt in options:
+				if opt.power <= beat_power:
+					non_winning.append(opt)
+			if not non_winning.is_empty():
+				var feed_cards := _pick_feed_follow(non_winning)
+				if _cards_points(feed_cards) >= _cards_points(grab.cards):
+					return feed_cards
+			return grab.cards
 		if not i_am_defender or trick_points >= 10 or last_seat \
 				or lead.type != Combo.Type.SINGLE:
 			return grab.cards
@@ -295,7 +326,7 @@ static func choose_play(hand: Array, trump: TrumpInfo, plays: Array, seat: int, 
 			for opt in kills:
 				if opt.power > beat_power:
 					return opt.cards
-	var feed: bool = (winner_is_teammate and i_am_defender) or teammate_may_beat
+	var feed: bool = (winner_is_teammate and i_am_defender) or teammate_may_beat or mate_certain
 	var mate_void := false
 	for s in 4:
 		if s != seat and s != banker_seat and trump_void[s]:
@@ -357,6 +388,152 @@ static func _unseen_can_beat(beat_combo: Combo, history: Array, current_plays: A
 					and not FollowRule.list_tractors(unseen, TrumpInfo.CLASS_TRUMP, trump).is_empty():
 				return true  # 未现身主牌拖拉机即可杀副牌拖拉机
 			return false
+	return false
+
+
+## 已现身牌键集合（历史轮次 + 本轮 + 我的手牌）
+static func _seen_keys(history: Array, current_plays: Array, my_hand: Array) -> Dictionary:
+	var seen := {}
+	for th in history:
+		for p in th.plays:
+			for c in p.cards:
+				seen[c.key()] = true
+	for p in current_plays:
+		for c in p.cards:
+			seen[c.key()] = true
+	for c in my_hand:
+		seen[c.key()] = true
+	return seen
+
+
+## 牌的总分值
+static func _cards_points(cards: Array) -> int:
+	var pts := 0
+	for c in cards:
+		pts += c.points()
+	return pts
+
+
+## 已知落在闲家手中（本家或队友）的未见常主，返回键集合：未见牌只分布在其余三家
+## 手里与底牌，常主不扣底（8.2 策略注记：扣底走副牌分牌与弱牌）→ 只须排除
+## 「庄家余牌」这一处。排除依据（历史轮次 + 本轮领出）：
+## - 庄家已公示无主（7.3）：庄家余牌无主牌类，全部未见常主都在闲家手中
+## - 庄家曾单张领出常主 X：持对会领对子而不拆单张，另一张同点复本不在庄家余牌
+## - infer_single_lead_on（庄家领出口径推断）：庄家单张领出过非王主牌 → 王不在庄家余牌
+##   （弱主逼主的前提是无王；最强组合领出时单张是手中最大牌）；单张领出过王 → 比它
+##   大的王不在庄家余牌（最强组合领出口径，领出王即手中最大牌——小王单张领出时
+##   大王必不在庄家余牌，反之不成立）
+static func _known_defender_trumps(history: Array, current_plays: Array, banker_seat: int,
+		trump: TrumpInfo, trump_void: Array) -> Dictionary:
+	var banker_void: bool = trump_void.size() == 4 and trump_void[banker_seat]
+	var led_single := {}   # 庄家单张领出的牌键
+	var led_non_joker_trump := false
+	var led_joker_power := -1
+	var all_tricks: Array = history.duplicate()
+	if not current_plays.is_empty():
+		all_tricks.append({plays = current_plays})
+	for th in all_tricks:
+		var kind: int = _note_single_lead(th.plays, banker_seat, trump, led_single)
+		if kind == 1:
+			led_non_joker_trump = true
+		elif kind == 2:
+			led_joker_power = maxi(led_joker_power, trump.card_power(th.plays[0].cards[0]))
+	var known := {}
+	for c in Card.full_deck():
+		if not trump.is_permanent_trump(c):
+			continue
+		if banker_void:
+			known[c.key()] = true
+			continue
+		if led_single.has(Card.new(c.suit, c.rank, 1 - c.copy).key()):
+			known[c.key()] = true  # 同点复本被庄家单张领出 → 本张不在庄家余牌
+		elif infer_single_lead_on and c.is_joker() and (led_non_joker_trump \
+				or (led_joker_power >= 0 and trump.card_power(c) > led_joker_power)):
+			known[c.key()] = true
+	return known
+
+
+## 记录 banker_seat 单张领出的牌键到 led_single；返回该领出的类别：
+## 0 非庄家单张领出 / 1 非王主牌 / 2 王
+static func _note_single_lead(plays: Array, banker_seat: int, trump: TrumpInfo,
+		led_single: Dictionary) -> int:
+	if plays.is_empty() or plays[0].seat != banker_seat or plays[0].cards.size() != 1:
+		return 0
+	var c: Card = plays[0].cards[0]
+	led_single[c.key()] = true
+	if not trump.is_trump(c):
+		return 0
+	return 2 if c.is_joker() else 1
+
+
+## 之后的队友是否必持能压过庄家当前牌的常主（主牌单牌轮的数牌定位）：
+## 能压过的未见常主只可能分布在 之后的队友 / 已出手的前置队友 / 庄家余牌 三处
+## （常主不入底）；已知在闲家手中的（_known_defender_trumps）不占庄家余牌名额，
+## 前置队友公示无主则不可能持有、否则按其持牌量计名额——压制牌总数超过
+## 「前置队友 + 庄家余牌」的名额上限时，之后的队友必有持有。只算常主（底牌不可知，
+## 副牌与主花色普通牌无法排除在底），故仅主牌轮可下确定性结论；出牌决策零随机。
+static func _mate_beat_certain(beat_power: int, history: Array, plays: Array, my_hand: Array,
+		trump: TrumpInfo, seat: int, trump_void: Array, banker_seat: int, banker_cards: int) -> bool:
+	var lead_seat: int = plays[0].seat
+	var mates_after := 0
+	var before_cap := 0
+	for pos in range(1, plays.size()):
+		var t: int = (lead_seat + pos) % 4
+		if t == banker_seat or t == seat:
+			continue
+		if not (trump_void.size() == 4 and trump_void[t]):
+			before_cap += my_hand.size() - 1
+	for pos in range(plays.size() + 1, 4):
+		var t: int = (lead_seat + pos) % 4
+		if t != banker_seat:
+			mates_after += 1
+	if mates_after == 0:
+		return false
+	var seen := _seen_keys(history, plays, my_hand)
+	var known := _known_defender_trumps(history, plays, banker_seat, trump, trump_void)
+	var total := 0
+	var banker_cap := 0
+	for c in Card.full_deck():
+		if seen.has(c.key()) or not trump.is_permanent_trump(c) \
+				or trump.card_power(c) <= beat_power:
+			continue
+		total += 1
+		if not known.has(c.key()):
+			banker_cap += 1
+	var banker_hand := banker_cards
+	if banker_hand < 0:
+		banker_hand = my_hand.size() - 1  # 庄家本轮已出手（当前领先者）
+	return total > mini(banker_cap, banker_hand) + before_cap
+
+
+## 庄家是否已无法压过当前赢牌（队友领先、庄家尚未出手时的胜局判定）：
+## ① 未见牌中已无同型能压过（队友手里的也算，保守口径）；
+## ② 庄家公示无主（7.3）且领出为主牌轮、或庄家已被历史推断缺领出花色 → 跟压与杀都不行；
+## ③ 主牌单牌轮：未见的更高牌全部已知在闲家手中（_known_defender_trumps）
+static func _banker_cannot_beat(winner_combo: Combo, history: Array, plays: Array,
+		my_hand: Array, trump: TrumpInfo, trump_void: Array, banker_seat: int) -> bool:
+	if not _unseen_can_beat(winner_combo, history, plays, my_hand, trump):
+		return true
+	if trump_void.size() == 4 and trump_void[banker_seat]:
+		# 庄家无主不能杀；主牌轮无主不能跟；副牌轮缺门不能跟，门内顶张 A/AA 也无人能压
+		# （副牌无 2——2 皆常主，A 即门内顶张，同点后出不压前出）
+		if winner_combo.suit == TrumpInfo.CLASS_TRUMP:
+			return true
+		var voids := _infer_suit_voids(history, trump)
+		if voids.has(banker_seat) and voids[banker_seat].has(winner_combo.suit):
+			return true
+		if winner_combo.cards[0].rank >= Card.RANK_A:
+			return true
+	if winner_combo.suit == TrumpInfo.CLASS_TRUMP and winner_combo.type == Combo.Type.SINGLE:
+		var seen := _seen_keys(history, plays, my_hand)
+		var known := _known_defender_trumps(history, plays, banker_seat, trump, trump_void)
+		var ref_power: int = trump.card_power(winner_combo.cards[0])
+		for c in Card.full_deck():
+			if seen.has(c.key()) or trump.card_power(c) <= ref_power:
+				continue
+			if not trump.is_permanent_trump(c) or not known.has(c.key()):
+				return false
+		return true
 	return false
 
 
@@ -681,6 +858,19 @@ static func _pick_yield_follow(options: Array, beat_power: int) -> Array:
 	return options[0].cards
 
 
+## 胜局已定的跟牌选牌：分最多的选项（5/10/K 尽量随队友赢轮落袋），分同取牌力
+## 最小者（同分留大牌）。options 须已按牌力升序（首个命中即最小牌力）。
+static func _pick_feed_follow(options: Array) -> Array:
+	var best: Dictionary = options[0]
+	var best_pts := -1
+	for opt in options:
+		var pts: int = _cards_points(opt.cards)
+		if pts > best_pts:
+			best = opt
+			best_pts = pts
+	return best.cards
+
+
 ## 本家是否持有副牌对子（含领出花色内的对——跟单用一张，留一对下轮领）
 static func _holds_side_pair(hand: Array, trump: TrumpInfo) -> bool:
 	for s in Card.NORMAL_SUITS:
@@ -884,6 +1074,9 @@ static var yield_p_junk := 0.35            ## 纯让位阈值：无分可喂时�
 static var pair_keep_p := 0.70             ## 持副牌对子时的让牌阈值（抬高 → 更愿意抢先手下轮领对）
 static var point_ride_on := true           ## 必胜跟牌优先含分选项骑分（5/10/K 随稳赢轮落袋）
 static var kill_pair_lead_on := true       ## 闲家收官位持副对杀主夺先手（零分轮不空杀的例外许可）
+static var feed_mate_win_on := true        ## 队友赢轮胜局已定（庄家已出手/已无法压过）跟牌出分最多的选项
+static var mate_certain_feed_on := true    ## 主牌单牌轮之后的队友必持压制牌（数牌定位）→ 尽量下分
+static var infer_single_lead_on := false   ## 庄家单张主牌领出 → 推断王不在庄家余牌（可选加严，台架零增益默认关）
 
 
 static func _card_power_asc(trump: TrumpInfo) -> Callable:
