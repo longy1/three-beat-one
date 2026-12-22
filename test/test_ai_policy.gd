@@ -735,14 +735,44 @@ func test_defender_prefers_teammate_void_suit(test) -> void:
 	test.eq(lead, [hand[2], hand[3]], "队友（丁）已无 ♣ → 优先领 ♣KK（可放心喂分）")
 
 
-## 庄家握顶张（大王对）另有常主对 → 先出常主对勾引，藏强牌
+## 庄家藏强勾引：握顶张（大王对）另有常主对 → 先出常主对勾引、藏强牌——
+## 只出数牌确认 100% 最大的（未现身牌里没有能压过它的对子）；更高的对子仍可能凑在
+## 闲家手里时不赌，照常领顶张（大王对）。用户需求：不要尝试赌运气
 func test_banker_baits_from_permanent_pair(test) -> void:
 	var t := TrumpInfo.new(Card.Suit.SPADE, Card.RANK_9)
 	var hand := [C(Card.Suit.JOKER, Card.RANK_BIG_JOKER, 0), C(Card.Suit.JOKER, Card.RANK_BIG_JOKER, 1),
 		C(Card.Suit.SPADE, Card.RANK_9, 0), C(Card.Suit.SPADE, Card.RANK_9, 1),
 		C(Card.Suit.CLUB, Card.RANK_5, 0), C(Card.Suit.DIAMOND, Card.RANK_7, 0)]
+	# 无情报：两张小王都未现身，闲家可能凑成小王对压过正R对 → 不赌，直接领大王对
 	var lead := AiPlay.choose_play(hand, t, [], 2, 2)
-	test.eq(lead, [hand[2], hand[3]], "庄家握大王对 + 正R对 → 先出 ♠RR 对勾引（藏大王对）")
+	test.eq(lead, [hand[0], hand[1]], "小王对未现身 → 不赌勾引，直接领大王对")
+	# 一张小王已现身：闲家凑不齐小王对，大王对又在本家 → 正R对 100% 最大 → 勾引
+	var sj_seen := [{plays = [
+		{seat = 0, cards = [C(Card.Suit.JOKER, Card.RANK_SMALL_JOKER, 0)], role = FollowRule.Role.LEAD},
+		{seat = 1, cards = [C(Card.Suit.HEART, Card.RANK_2, 0)], role = FollowRule.Role.FOLLOW_TYPE},
+		{seat = 2, cards = [C(Card.Suit.SPADE, Card.RANK_7, 0)], role = FollowRule.Role.FOLLOW_TYPE},
+		{seat = 3, cards = [C(Card.Suit.SPADE, Card.RANK_8, 0)], role = FollowRule.Role.FOLLOW_TYPE}], winner = 0}]
+	test.eq(AiPlay.choose_play(hand, t, [], 2, 2, sj_seen), [hand[2], hand[3]],
+		"小王已现身一张 → 正R对 100% 最大 → 先出 ♠RR 对勾引（藏大王对）")
+	# 更低的常主对同理：大王对 + 副R对（♥99），正R对与小王对都未现身 → 不赌；
+	# 正R 与小王各现身一张 → ♥99 100% 最大 → 勾引
+	var hand_low := [C(Card.Suit.JOKER, Card.RANK_BIG_JOKER, 0), C(Card.Suit.JOKER, Card.RANK_BIG_JOKER, 1),
+		C(Card.Suit.HEART, Card.RANK_9, 0), C(Card.Suit.HEART, Card.RANK_9, 1),
+		C(Card.Suit.CLUB, Card.RANK_5, 0), C(Card.Suit.DIAMOND, Card.RANK_7, 0)]
+	test.eq(AiPlay.choose_play(hand_low, t, [], 2, 2), [hand_low[0], hand_low[1]],
+		"副R对之上正R对/小王对都未现身 → 不赌，领大王对")
+	var r_seen := [{plays = [
+		{seat = 0, cards = [C(Card.Suit.SPADE, Card.RANK_9, 0)], role = FollowRule.Role.LEAD},
+		{seat = 1, cards = [C(Card.Suit.HEART, Card.RANK_2, 0)], role = FollowRule.Role.FOLLOW_TYPE},
+		{seat = 2, cards = [C(Card.Suit.SPADE, Card.RANK_7, 0)], role = FollowRule.Role.FOLLOW_TYPE},
+		{seat = 3, cards = [C(Card.Suit.JOKER, Card.RANK_SMALL_JOKER, 0)], role = FollowRule.Role.FOLLOW_TYPE}], winner = 3}]
+	test.eq(AiPlay.choose_play(hand_low, t, [], 2, 2, r_seen), [hand_low[2], hand_low[3]],
+		"正R 与小王各现身一张 → 副R对 100% 最大 → 先出 ♥99 勾引")
+	# 开关关闭 → 旧口径：不看已出牌，无条件先出最高常主对
+	AiPlay.safe_bait_on = false
+	test.eq(AiPlay.choose_play(hand, t, [], 2, 2), [hand[2], hand[3]],
+		"safe_bait_on 关闭 → 旧口径直接勾引")
+	AiPlay.safe_bait_on = true
 	var top_only := [C(Card.Suit.JOKER, Card.RANK_BIG_JOKER, 0), C(Card.Suit.JOKER, Card.RANK_BIG_JOKER, 1),
 		C(Card.Suit.JOKER, Card.RANK_SMALL_JOKER, 0), C(Card.Suit.JOKER, Card.RANK_SMALL_JOKER, 1),
 		C(Card.Suit.CLUB, Card.RANK_5, 0)]

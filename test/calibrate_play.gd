@@ -10,15 +10,11 @@ const GAMES_PER_VARIANT := 2000
 const STEP_LIMIT := 3000
 
 ## 变体组：现行策略为基准，其余为单项消融与门槛扰动
-## 本次实验：队友明显更强时尽量下分——情况 2 队友赢轮胜局已定跟牌下最多分
-## （feed_mate_win_on）/ 情况 1 主牌单牌轮数牌定位「之后的队友必压」
-## （mate_certain_feed_on）与可选的领出口径推断（infer_single_lead_on），逐级叠加；
-## 末变体为可选加严（台架零增益，生产默认关闭）
+## 本次实验：庄家藏强勾引只出数牌确认 100% 最大的常主对（safe_bait_on），
+## 对照旧口径「握大王对就无条件先出最高常主对」
 const VARIANTS := [
-	{name = "baseline旧最小跟", fw = false, mc = false, il = false},
-	{name = "feedWin", fw = true, mc = false, il = false},
-	{name = "certain", fw = true, mc = true, il = false},
-	{name = "certain+lead", fw = true, mc = true, il = true},
+	{name = "safeBait现行", sb = true},
+	{name = "baseline赌勾引", sb = false},
 ]
 
 
@@ -37,22 +33,15 @@ func _initialize() -> void:
 		AiPlay.yield_p = 0.55
 		AiPlay.yield_p_junk = 0.35
 		AiPlay.pair_keep_p = 0.70
-		AiPlay.feed_mate_win_on = v.fw
-		AiPlay.mate_certain_feed_on = v.mc
-		AiPlay.infer_single_lead_on = v.il
+		AiPlay.feed_mate_win_on = true
+		AiPlay.mate_certain_feed_on = true
+		AiPlay.infer_single_lead_on = false
+		AiPlay.safe_bait_on = v.sb
 		results[v.name] = _run_batch()
 		print("done variant=%s n=%d win%%=%.2f" % [v.name, results[v.name].n,
 			100.0 * results[v.name].wins / maxf(1.0, results[v.name].n)])
 	# 恢复默认（候选策略），防串扰后续使用
-	AiPlay.follow_yield_on = true
-	AiPlay.point_ride_on = true
-	AiPlay.kill_pair_lead_on = true
-	AiPlay.yield_p = 0.55
-	AiPlay.yield_p_junk = 0.35
-	AiPlay.pair_keep_p = 0.70
-	AiPlay.feed_mate_win_on = true
-	AiPlay.mate_certain_feed_on = true
-	AiPlay.infer_single_lead_on = false
+	AiPlay.safe_bait_on = true
 	_print_report(results)
 	quit(0)
 

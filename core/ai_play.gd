@@ -564,7 +564,8 @@ static func _infer_suit_voids(history: Array, trump: TrumpInfo) -> Dictionary:
 
 ## 领出策略（角色化：甩牌与破坏副牌增补）：
 ## - 庄家：⓪三家均已公示无主 → 7.3 甩主牌（每次最多 4 张，逼三家各垫 n 张压缩闲家牌力）
-##   ①握顶张（大王对/四王）先出最高常主对勾引（藏强牌诱闲家下分/耗牌）
+##   ①握顶张（大王对/四王）先出最高常主对勾引（藏强牌诱闲家下分/耗牌）——
+##     只出数牌确认闲家无人能压的（未现身牌里无更高对子），不赌
 ##   ②弱主（无王 ≤5 张）且有副对 → 先出最小主牌单张逼闲家放主
 ##   ③逼空（≥2 闲家公示无主）→ 出最大副牌组合闯
 ##   ④开局（手牌 ≥12）有 Q 以上副对 → 提前闯（防主牌不够大时被单张拆散）
@@ -627,10 +628,15 @@ static func _choose_lead(hand: Array, trump: TrumpInfo, seat: int, banker_seat: 
 				if trump.is_trump(c):
 					dump.append(c)
 			return dump.slice(0, 4)
-		# ① 藏强勾引：握顶张且另有常主对 → 先出最高常主对（顶张留到后手收割）
+		# ① 藏强勾引：握顶张且另有常主对 → 先出最高常主对（顶张留到后手收割）。
+		# 只出数牌确认 100% 最大的：未现身牌（全副 − 已出 − 本手牌）里没有能压过它的
+		# 对子——闲家按「未现身的更高对子可能在队友手里」垫分，实则全在本家手中；
+		# 更高的对子仍可能凑在闲家手里时不赌，照常走后续领出口径（通常即领顶张）
 		if holds_joker_pair and not permanent_pairs.is_empty():
 			permanent_pairs.sort_custom(_pair_power_desc(trump))
-			return permanent_pairs[0]
+			if not safe_bait_on or not _unseen_can_beat(
+					Combo.detect(permanent_pairs[0], trump), history, [], hand, trump):
+				return permanent_pairs[0]
 		# ② 弱主逼主：先出最小主牌单张，逼闲家放主消耗
 		if trump_count >= 1 and trump_count <= 5 and not has_joker \
 				and not side_combos.is_empty() and defenders_void < 2:
@@ -1077,6 +1083,7 @@ static var kill_pair_lead_on := true       ## 闲家收官位持副对杀主夺�
 static var feed_mate_win_on := true        ## 队友赢轮胜局已定（庄家已出手/已无法压过）跟牌出分最多的选项
 static var mate_certain_feed_on := true    ## 主牌单牌轮之后的队友必持压制牌（数牌定位）→ 尽量下分
 static var infer_single_lead_on := false   ## 庄家单张主牌领出 → 推断王不在庄家余牌（可选加严，台架零增益默认关）
+static var safe_bait_on := true            ## 藏强勾引只出数牌确认 100% 最大的常主对（不赌闲家无更高对子）
 
 
 static func _card_power_asc(trump: TrumpInfo) -> Callable:
