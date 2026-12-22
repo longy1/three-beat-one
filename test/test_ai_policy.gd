@@ -1248,3 +1248,119 @@ func test_banker_dump_capped_at_five(test) -> void:
 	var dump := AiPlay.choose_play(hand, t, [], 2, 2, [], [true, true, false, true])
 	test.eq(dump.size(), 5, "6 张主牌在手 → 一次只甩前 5 张")
 	test.eq(dump, [hand[0], hand[1], hand[2], hand[3], hand[4]], "甩出的是前 5 张主牌（余下轮次继续）")
+
+
+## ============================= 残局留牌（庄家扫荡期闲家垫牌） =============================
+
+## 死门先垫（dump_dead_suit_on）：庄家已缺门花色的牌对庄家毫无捕获价值，其无分牌最先垫
+## （先于别门无分牌与一切分牌）；分牌照旧受分牌保护；庄家垫牌不走此规则；开关关闭回旧口径
+func test_defender_dump_clears_banker_void_suit_first(test) -> void:
+	var trump := TrumpInfo.new(Card.Suit.SPADE, Card.RANK_9)
+	# ♦ 为庄家缺门；♣ 顶 Q（中性门）、♥ 顶 K（强门）
+	var hand := [C(Card.Suit.DIAMOND, Card.RANK_A, 0), C(Card.Suit.DIAMOND, Card.RANK_8, 0),
+		C(Card.Suit.CLUB, Card.RANK_Q, 0), C(Card.Suit.HEART, Card.RANK_7, 0),
+		C(Card.Suit.HEART, Card.RANK_K, 0)]
+	var dead := [Card.Suit.DIAMOND]
+	test.eq(AiPlay.build_discard(hand, trump, 2, false, [], [], false, true, dead),
+		[hand[1], hand[0]], "死门无分牌先垫：♦8 → ♦A（强门 ♦ 不再压轴）")
+	test.eq(AiPlay.build_discard(hand, trump, 5, false, [], [], false, true, dead),
+		[hand[1], hand[0], hand[2], hand[3], hand[4]], "死门之后照旧：♣Q → ♥7 → 分牌 ♥K 压轴")
+	test.eq(AiPlay.build_discard(hand, trump, 2, false, [], [], false, false, dead),
+		[hand[2], hand[3]], "庄家垫牌不走死门先垫（♣Q → ♥7 旧口径）")
+	AiPlay.dump_dead_suit_on = false
+	test.eq(AiPlay.build_discard(hand, trump, 2, false, [], [], false, true, dead),
+		[hand[2], hand[3]], "开关关闭：旧口径 ♣Q → ♥7")
+	AiPlay.dump_dead_suit_on = true
+	# 死门分牌照旧受保护：不因花色死门而先垫
+	var hand2 := [C(Card.Suit.DIAMOND, Card.RANK_K, 0), C(Card.Suit.HEART, Card.RANK_A, 0),
+		C(Card.Suit.HEART, Card.RANK_7, 0), C(Card.Suit.CLUB, Card.RANK_Q, 0)]
+	test.eq(AiPlay.build_discard(hand2, trump, 3, false, [], [], false, true, dead),
+		[hand2[3], hand2[2], hand2[1]], "死门分牌 ♦K 不先垫：♣Q → ♥7 → ♥A")
+
+
+## 捕获池：手牌每张副牌能压过的未见同花牌张数（常主不计；已出牌与本手牌不算未见）
+func test_capture_pool_counts_unseen_lower_cards(test) -> void:
+	var trump := TrumpInfo.new(Card.Suit.SPADE, Card.RANK_9)
+	var hand := [C(Card.Suit.HEART, Card.RANK_A, 0), C(Card.Suit.HEART, Card.RANK_7, 0)]
+	var pools := AiPlay._capture_pool(hand, [], [], trump)
+	test.eq(int(pools[hand[0].key()]), 13, "♥A：未见 ♥ 里比它小的 13 张（♥9 是常主不计）")
+	test.eq(int(pools[hand[1].key()]), 2, "♥7：只剩两张 ♥5 可压")
+
+
+## 残局留牌台夹具：庄家（座位 2）在 ♣ 轮跟过 ♣7 → ♣ 是庄家出过的门；本家（座位 3）握
+## 工具牌 ♣J、未缺门的 ♥10、无关注牌 ♦7、捕获门顶张 ♦A。三家闲家公示无主，庄家领大王
+## （绝对主牌，无人能压 → 纯垫牌）
+func _keep_fixture() -> Dictionary:
+	var trump := TrumpInfo.new(Card.Suit.SPADE, Card.RANK_9)
+	var history := [{plays = [
+		{seat = 0, cards = [C(Card.Suit.CLUB, Card.RANK_10, 0)], role = FollowRule.Role.LEAD},
+		{seat = 1, cards = [C(Card.Suit.HEART, Card.RANK_7, 0)], role = FollowRule.Role.DISCARD},
+		{seat = 2, cards = [C(Card.Suit.CLUB, Card.RANK_7, 0)], role = FollowRule.Role.FOLLOW_TYPE},
+		{seat = 3, cards = [C(Card.Suit.CLUB, Card.RANK_5, 0)], role = FollowRule.Role.FOLLOW_TYPE}],
+		winner = 2}]
+	var hand := [C(Card.Suit.CLUB, Card.RANK_J, 0), C(Card.Suit.HEART, Card.RANK_10, 0),
+		C(Card.Suit.DIAMOND, Card.RANK_7, 0), C(Card.Suit.DIAMOND, Card.RANK_A, 0)]
+	var leads := [{seat = 2, cards = [C(Card.Suit.JOKER, Card.RANK_BIG_JOKER, 0)],
+		role = FollowRule.Role.LEAD}]
+	return {trump = trump, history = history, hand = hand, leads = leads,
+		voids = [true, true, false, true]}
+
+
+## 同一局面连续垫牌到空（每轮都是庄家领大王、本家被迫垫 1 张），返回垫序
+func _dump_sequence(fx: Dictionary, voids: Array) -> Array:
+	var out: Array = []
+	var hand: Array = (fx.hand as Array).duplicate()
+	while not hand.is_empty():
+		var cards: Array = AiPlay.choose_play(hand, fx.trump, fx.leads, 3, 2, fx.history, voids)
+		out.append(cards[0])
+		for k in hand.size():
+			if hand[k].key() == cards[0].key():
+				hand.remove_at(k)
+				break
+	return out
+
+
+## 残局留牌保护键（_keep_protect，全员无主门禁）：工具牌与未缺门的 10/K 压到一切副牌
+## 之后（无关注牌与捕获门顶张先行）；四种开关组合垫序互不相同；门禁关闭时回旧口径
+func test_defender_keep_protect_orders_dump_tail(test) -> void:
+	var fx := _keep_fixture()
+	var hand: Array = fx.hand
+	# 现行：无关注牌 ♦7 → 捕获门顶张 ♦A → 工具牌 ♣J → 10 分牌 ♥10
+	test.eq(_dump_sequence(fx, fx.voids), [hand[2], hand[3], hand[0], hand[1]],
+		"现行：工具牌与 10/K 垫到最后")
+	# 消融：只留工具牌 → ♥10 不后置（在捕获门顶张之前）；只留 10/K → ♣J 按门类别先清
+	AiPlay.point_keep_on = false
+	test.eq(_dump_sequence(fx, fx.voids), [hand[2], hand[1], hand[3], hand[0]],
+		"只留工具牌：♥10 先于 ♦A 垫出，♣J 压轴")
+	AiPlay.point_keep_on = true
+	AiPlay.tool_protect_on = false
+	test.eq(_dump_sequence(fx, fx.voids), [hand[0], hand[2], hand[3], hand[1]],
+		"只留 10/K：♣J 按门类别先清，♥10 压轴")
+	AiPlay.tool_protect_on = true
+	# 门禁：无公示（默认全 false）→ 保护不生效、捕获门也不设 → 旧垫序（分牌压轴）
+	test.eq(_dump_sequence(fx, [false, false, false, false]),
+		[hand[0], hand[2], hand[3], hand[1]], "无全员无主公示 → 不保护，旧垫序")
+	AiPlay.keep_all_void_only = false
+	test.eq(_dump_sequence(fx, [false, false, false, false]), [hand[2], hand[3], hand[0], hand[1]],
+		"不设门禁：无公示也保护")
+	AiPlay.keep_all_void_only = true
+	# 保护键本身：♣J（工具牌）+ ♥10（未缺门的 10）；庄家已无副牌 → 无可捉、不保护
+	var keeps: Dictionary = AiPlay._keep_protect(hand, fx.history, fx.leads, fx.trump, 3, fx.voids, 2, -1)
+	test.check(keeps.has(hand[0].key()) and keeps.has(hand[1].key()), "工具牌 ♣J 与 ♥10 入选")
+	test.check(not keeps.has(hand[2].key()) and not keeps.has(hand[3].key()), "无关注牌 ♦7 / ♦A 不入选")
+	test.check(AiPlay._keep_protect(hand, fx.history, fx.leads, fx.trump, 3, fx.voids, 2, 6).is_empty(),
+		"庄家剩牌 ≤ 未见主牌（已无副牌）→ 不保护")
+
+
+## 喂分口径不受留牌保护影响：队友领先（庄家已垫牌）时分最多的照喂
+func test_defender_keep_protect_not_in_feed(test) -> void:
+	var trump := TrumpInfo.new(Card.Suit.SPADE, Card.RANK_9)
+	# 队友甲（座位 0）领 ♥A，庄家（座位 2）已垫牌；本家（座位 3）无 ♥
+	var plays := [
+		{seat = 0, cards = [C(Card.Suit.HEART, Card.RANK_A, 0)], role = FollowRule.Role.LEAD},
+		{seat = 1, cards = [C(Card.Suit.CLUB, Card.RANK_10, 0)], role = FollowRule.Role.DISCARD},
+		{seat = 2, cards = [C(Card.Suit.DIAMOND, Card.RANK_8, 0)], role = FollowRule.Role.DISCARD}]
+	var hand := [C(Card.Suit.HEART, Card.RANK_10, 0), C(Card.Suit.DIAMOND, Card.RANK_K, 0),
+		C(Card.Suit.CLUB, Card.RANK_8, 0)]
+	test.eq(AiPlay.choose_play(hand, trump, plays, 3, 2, [], [true, true, false, true]), [hand[0]],
+		"队友赢轮：♥10 照喂（留牌保护仅非喂分口径）")

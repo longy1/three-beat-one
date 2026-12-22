@@ -10,11 +10,16 @@ const GAMES_PER_VARIANT := 2000
 const STEP_LIMIT := 3000
 
 ## 变体组：现行策略为基准，其余为单项消融与门槛扰动
-## 本次实验：庄家藏强勾引只出数牌确认 100% 最大的常主对（safe_bait_on），
-## 对照旧口径「握大王对就无条件先出最高常主对」
+## 本次实验：闲家残局留牌（dump_dead_suit_on 死门先垫 / tool_protect_on 工具牌 /
+## point_keep_on 10·K 压到末尾，三者受 keep_all_void_only 全员无主门禁约束的是后两者）
+## 的整局回归——残局台架（calibrate_endgame）量出的大增益须在这里确认不伤中盘
 const VARIANTS := [
-	{name = "safeBait现行", sb = true},
-	{name = "baseline赌勾引", sb = false},
+	{name = "现行", dead = true, gate = true, tool = true, pt = true},
+	{name = "旧留牌", dead = false, gate = true, tool = false, pt = false},
+	{name = "仅死门", dead = true, gate = true, tool = false, pt = false},
+	{name = "死门+工具", dead = true, gate = true, tool = true, pt = false},
+	{name = "死门+10/K", dead = true, gate = true, tool = false, pt = true},
+	{name = "现行(不设门禁)", dead = true, gate = false, tool = true, pt = true},
 ]
 
 
@@ -36,12 +41,19 @@ func _initialize() -> void:
 		AiPlay.feed_mate_win_on = true
 		AiPlay.mate_certain_feed_on = true
 		AiPlay.infer_single_lead_on = false
-		AiPlay.safe_bait_on = v.sb
+		AiPlay.safe_bait_on = true
+		AiPlay.dump_dead_suit_on = v.dead
+		AiPlay.keep_all_void_only = v.gate
+		AiPlay.tool_protect_on = v.tool
+		AiPlay.point_keep_on = v.pt
 		results[v.name] = _run_batch()
 		print("done variant=%s n=%d win%%=%.2f" % [v.name, results[v.name].n,
 			100.0 * results[v.name].wins / maxf(1.0, results[v.name].n)])
-	# 恢复默认（候选策略），防串扰后续使用
-	AiPlay.safe_bait_on = true
+	# 恢复默认（现行策略），防串扰后续使用
+	AiPlay.dump_dead_suit_on = true
+	AiPlay.keep_all_void_only = true
+	AiPlay.tool_protect_on = true
+	AiPlay.point_keep_on = true
 	_print_report(results)
 	quit(0)
 

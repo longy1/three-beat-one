@@ -184,6 +184,14 @@ static func choose_play(hand: Array, trump: TrumpInfo, plays: Array, seat: int, 
 	if all_defenders_void and capture_late_only:
 		all_defenders_void = banker_cards >= 0 and banker_cards <= GUARD_PARTIAL_MIN
 
+	# 残局留牌保护键：上帝视角（台架专用）+ 闲家留牌保护（全员无主残局，见 _keep_protect）
+	var protect := _oracle_protect(hand, trump)
+	if seat != banker_seat and (all_defenders_void or not keep_all_void_only):
+		var keeps := _keep_protect(hand, history, plays, trump, seat, trump_void, banker_seat,
+			banker_cards)
+		for k in keeps:
+			protect[k] = true
+
 	var lead := Combo.detect(plays[0].cards, trump)
 	if lead == null:
 		# 主牌甩打轮（7.3）：领出为不成型多张主牌，领出者必胜——纯垫牌；
@@ -194,7 +202,7 @@ static func choose_play(hand: Array, trump: TrumpInfo, plays: Array, seat: int, 
 			_guard_avoid_suits(history, trump, seat, banker_seat, banker_cards),
 			_defender_focus_suit(history, trump, seat, banker_seat, hand),
 			false, seat != banker_seat, _banker_void_suits(history, trump, banker_seat),
-			all_defenders_void)
+			all_defenders_void, protect)
 	# 部分结算判定"当前最大者"：settle 与 plays 同构（键名 seat），直接传入
 	var cur: Dictionary = Trick.settle(plays, trump)
 	if not cur.ok:
@@ -335,7 +343,73 @@ static func choose_play(hand: Array, trump: TrumpInfo, plays: Array, seat: int, 
 		_guard_avoid_suits(history, trump, seat, banker_seat, banker_cards),
 		_defender_focus_suit(history, trump, seat, banker_seat, hand), mate_void,
 		i_am_defender, _banker_void_suits(history, trump, banker_seat),
-		all_defenders_void)
+		all_defenders_void, protect)
+
+
+## 上帝视角保护键（台架专用 oracle_banker_hand 非空时生效）：手里能压过庄家现存副牌的牌
+static func _oracle_protect(hand: Array, trump: TrumpInfo) -> Dictionary:
+	var out := {}
+	if oracle_banker_hand.is_empty():
+		return out
+	for c in hand:
+		if trump.is_trump(c):
+			continue
+		for d in oracle_banker_hand:
+			if not trump.is_trump(d) and trump.effective_suit(d) == trump.effective_suit(c) \
+					and trump.card_power(d) < trump.card_power(c):
+				out[c.key()] = true
+				break
+	return out
+
+
+## 残局留牌保护键（闲家垫牌排序用，喂分口径不生效，门禁 keep_all_void_only）：全员
+## 无主后庄家甩主扫荡，闲家每轮被迫垫牌、喂出的每一分都是纯损失；庄家主牌打光后把
+## 剩余副牌由大到小依次领出，闲家捉牌靠的是「比庄家剩余副牌大的同花牌」。留到最后的
+## 应是能捉牌的牌（残局台架配对结论，见 [决1]）：
+## - 工具牌（tool_protect_on）：庄家出过的花色（_banker_held_suits：跟过/领过且未缺门）
+##   大牌多已现身、余牌偏低，本家在这几门里能压过至少一张未见同花牌（_capture_pool > 0）
+##   的无分牌就是工具牌，哪怕只是 J/Q——按门顶分级会把它们当弱门先清掉
+## - 10/K（point_keep_on）：庄家未缺门的花色里压得住未见牌的 10/K 同样压到最后——它们
+##   捉牌时连本带分落袋，喂出去则是白送 10 分；须与工具牌一起后置（只留 K 则 10 先喂、
+##   只留 10 则 K 先喂，残局台架均无增益），组内次序沿用后续键（无分工具牌 → 10 → K）
+## 庄家已缺门的花色无可捉（归死门先垫）；庄家已无副牌时不保护：其余闲家全部公示无主的
+## 前提下 庄家副牌数 = 剩牌 −（未见主牌 − 本家主牌）。门禁取全员无主：残局台架不设门禁
+## 无差异、整局台架 +0.0095±0.0043 可忽略，取行为变化范围小的口径。
+static func _keep_protect(hand: Array, history: Array, plays: Array, trump: TrumpInfo,
+		seat: int, trump_void: Array, banker_seat: int, banker_cards: int) -> Dictionary:
+	var out := {}
+	if banker_cards >= 0 and trump_void.size() == 4:
+		var others_void := true
+		for s in 4:
+			if s != banker_seat and s != seat and not trump_void[s]:
+				others_void = false
+				break
+		if others_void:
+			var seen := _seen_keys(history, plays, hand)
+			var unseen_trumps := 0
+			var my_trumps := 0
+			for c in Card.full_deck():
+				if not seen.has(c.key()) and trump.is_trump(c):
+					unseen_trumps += 1
+			for c in hand:
+				if trump.is_trump(c):
+					my_trumps += 1
+			if banker_cards - (unseen_trumps - my_trumps) <= 0:
+				return out  # 庄家已无副牌：无可捉、不保护
+	var dead := _banker_void_suits(history, trump, banker_seat)
+	var held := _banker_held_suits(history, trump, banker_seat, _infer_suit_voids(history, trump))
+	var pools := _capture_pool(hand, history, plays, trump)
+	for c in hand:
+		if trump.is_trump(c):
+			continue
+		var s: int = trump.effective_suit(c)
+		if dead.has(s) or int(pools.get(c.key(), 0)) == 0:
+			continue
+		if tool_protect_on and c.points() == 0 and held.has(s):
+			out[c.key()] = true
+		elif point_keep_on and (c.rank == Card.RANK_K or c.rank == Card.RANK_10):
+			out[c.key()] = true
+	return out
 
 
 ## 未现身牌中是否仍存在能压过 beat_combo 的同型牌（下分前置条件）。
@@ -412,6 +486,35 @@ static func _cards_points(cards: Array) -> int:
 	for c in cards:
 		pts += c.points()
 	return pts
+
+
+## 捕获池：手牌每张副牌能压过的未见同花牌张数（未见 = 全副 − 历史 − 本轮 − 本手牌，
+## 含队友手牌与底牌——庄家副牌是捕获对象，这里只是「可能被压的牌」的上界口径）。
+## 返回 { 牌键: 张数 }，残局留牌保护判定用（_keep_protect）。
+static func _capture_pool(hand: Array, history: Array, current_plays: Array,
+		trump: TrumpInfo) -> Dictionary:
+	var seen := _seen_keys(history, current_plays, hand)
+	var unseen_lower_total := {}   # suit → 未见牌牌力列表
+	for c in Card.full_deck():
+		if seen.has(c.key()):
+			continue
+		var s: int = trump.effective_suit(c)
+		if s == TrumpInfo.CLASS_TRUMP:
+			continue
+		if not unseen_lower_total.has(s):
+			unseen_lower_total[s] = []
+		unseen_lower_total[s].append(trump.card_power(c))
+	var pools := {}
+	for c in hand:
+		if trump.is_trump(c):
+			continue
+		var n := 0
+		var s: int = trump.effective_suit(c)
+		for p in unseen_lower_total.get(s, []):
+			if p < trump.card_power(c):
+				n += 1
+		pools[c.key()] = n
+	return pools
 
 
 ## 已知落在闲家手中（本家或队友）的未见常主，返回键集合：未见牌只分布在其余三家
@@ -1033,7 +1136,8 @@ static func build_exhaust_play(class_cards: Array, hand: Array, n: int, suit_cla
 ## 门内顶张与分牌留牌优先级高于其它副花色
 static func build_discard(hand: Array, trump: TrumpInfo, n: int, feed_teammate := false,
 		avoid_suits: Array = [], focus_suits: Array = [], mate_void := false,
-		for_defender := false, banker_void: Array = [], all_defenders_void := false) -> Array:
+		for_defender := false, banker_void: Array = [], all_defenders_void := false,
+		protect_keys: Dictionary = {}) -> Array:
 	var has_trump := false
 	for c in hand:
 		if trump.is_trump(c):
@@ -1047,7 +1151,8 @@ static func build_discard(hand: Array, trump: TrumpInfo, n: int, feed_teammate :
 	var dump: Array = hand.duplicate()
 	dump.sort_custom(_dump_key_asc(trump, feed_teammate, avoid_suits,
 		_suit_classes(hand, trump), focus_suits, not has_trump,
-		mate_void and for_defender, capture.suit, capture.top))
+		mate_void and for_defender, capture.suit, capture.top,
+		banker_void if dump_dead_suit_on and for_defender else [], protect_keys))
 	return dump.slice(0, n)
 
 
@@ -1085,6 +1190,12 @@ static var feed_mate_win_on := true        ## 队友赢轮胜局已定（庄家�
 static var mate_certain_feed_on := true    ## 主牌单牌轮之后的队友必持压制牌（数牌定位）→ 尽量下分
 static var infer_single_lead_on := false   ## 庄家单张主牌领出 → 推断王不在庄家余牌（可选加严，台架零增益默认关）
 static var safe_bait_on := true            ## 藏强勾引只出数牌确认 100% 最大的常主对（不赌闲家无更高对子）
+## 残局留牌（闲家垫牌，[决1]）：庄家扫荡期留到最后的应是能捉庄家剩余副牌的牌
+static var dump_dead_suit_on := true         ## 闲家垫牌：庄家已缺门花色的无分牌最先垫（对庄家无捕获价值）
+static var keep_all_void_only := true        ## 留牌保护仅全员无主残局生效（关 = 任意阶段，台架消融用）
+static var tool_protect_on := true           ## 工具牌保护：庄家出过的花色里能压未见牌的无分牌
+static var point_keep_on := true             ## 10/K 保护：庄家未缺门花色里压得住未见牌的 10/K 留到末尾
+static var oracle_banker_hand: Array = []    ## 台架专用上帝视角：庄家手牌（非空时垫牌绝不垫出能压庄家现存副牌的牌）
 
 
 static func _card_power_asc(trump: TrumpInfo) -> Callable:
@@ -1107,10 +1218,14 @@ static func _pair_power_asc(trump: TrumpInfo) -> Callable:
 ## → avoid_suits 花色靠后（守门协调）→ 牌力低者在前
 ## 捕获门（capture_suit ≥ 0 且非喂分）：门内顶张（档 4）与门内分牌（档 3）插到
 ## 别门分牌（档 2）之后垫出、主牌（档 5）之前——留牌优先级高于一切其它副花色，
-## 见 _capture_suit 与 _dump_tier；feed 喂分与缺省口径（-1）不受影响
+## 见 _capture_suit 与 _dump_tier；feed 喂分与缺省口径（-1）不受影响。
+## 垫牌保护键（protect_keys，非喂分）：残局留牌保护（_keep_protect）与台架上帝视角，
+## 命中的牌排到一切副牌之后保留（先于档位比较）；死门（dead_suits，dump_dead_suit_on）：
+## 庄家已缺门花色的无分牌最先垫——在分牌比较之前生效
 static func _dump_key_asc(trump: TrumpInfo, feed: bool, avoid_suits: Array,
 		suit_classes: Dictionary = {}, focus_suits: Array = [], no_trump := false,
-		mate_void := false, capture_suit := -1, capture_top := -1) -> Callable:
+		mate_void := false, capture_suit := -1, capture_top := -1,
+		dead_suits: Array = [], protect_keys: Dictionary = {}) -> Callable:
 	return func(a: Card, b: Card) -> bool:
 		var at := 1 if trump.is_trump(a) else 0
 		var bt := 1 if trump.is_trump(b) else 0
@@ -1121,6 +1236,14 @@ static func _dump_key_asc(trump: TrumpInfo, feed: bool, avoid_suits: Array,
 				bt = 0
 		if at != bt:
 			return at < bt
+		# 垫牌保护键（protect_keys，非喂分）：残局留牌的工具牌与 10/K（_keep_protect）
+		# 及台架上帝视角——命中的牌排到一切副牌之后保留（先于垫牌档位比较：扫荡期
+		# 喂出的分是纯损失，留牌捉牌时连本带分落袋）；组内次序沿用后续键（分牌少者先）
+		if not protect_keys.is_empty() and not feed:
+			var ra := 1 if protect_keys.has(a.key()) else 0
+			var rb := 1 if protect_keys.has(b.key()) else 0
+			if ra != rb:
+				return ra < rb
 		if at == 0 and not feed:
 			var ta := _dump_tier(trump, a, capture_suit, capture_top, no_trump)
 			var tb := _dump_tier(trump, b, capture_suit, capture_top, no_trump)
@@ -1143,6 +1266,13 @@ static func _dump_key_asc(trump: TrumpInfo, feed: bool, avoid_suits: Array,
 				ap = 0
 			if bp == 5:
 				bp = 0
+		# 死门优先（dump_dead_suit_on，非喂分）：庄家已缺门的副花色对庄家毫无捕获价值，
+		# 其无分牌最先垫（先于别门无分牌与一切分牌）；分牌照旧受分牌保护
+		if not dead_suits.is_empty() and not feed and at == 0:
+			var ad := 1 if ap == 0 and dead_suits.has(trump.effective_suit(a)) else 0
+			var bd := 1 if bp == 0 and dead_suits.has(trump.effective_suit(b)) else 0
+			if ad != bd:
+				return ad > bd
 		if ap != bp:
 			if feed:
 				return ap > bp
