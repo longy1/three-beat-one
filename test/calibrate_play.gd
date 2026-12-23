@@ -9,17 +9,19 @@ extends SceneTree
 const GAMES_PER_VARIANT := 2000
 const STEP_LIMIT := 3000
 
-## 变体组：现行策略为基准，其余为单项消融与门槛扰动
-## 本次实验：闲家残局留牌（dump_dead_suit_on 死门先垫 / tool_protect_on 工具牌 /
-## point_keep_on 10·K 压到末尾，三者受 keep_all_void_only 全员无主门禁约束的是后两者）
-## 的整局回归——残局台架（calibrate_endgame）量出的大增益须在这里确认不伤中盘
+## 变体组：旧口径为基准（三项新规则全关 = 改动前的行为），其余为逐项叠加与口径对照
+## 本次实验：必输轮王压轴（lost_keep_joker_on）/ 主牌对·拖拉机轮提前喂分收口
+## （pair_feed_gate：0 旧口径未见更高对子即喂 / 1 仅队友未被判定无主牌对才喂 / 2 不喂）/
+## 主牌单牌轮前置位喂分门槛（yield_p_trump）
 const VARIANTS := [
-	{name = "现行", dead = true, gate = true, tool = true, pt = true},
-	{name = "旧留牌", dead = false, gate = true, tool = false, pt = false},
-	{name = "仅死门", dead = true, gate = true, tool = false, pt = false},
-	{name = "死门+工具", dead = true, gate = true, tool = true, pt = false},
-	{name = "死门+10/K", dead = true, gate = true, tool = false, pt = true},
-	{name = "现行(不设门禁)", dead = true, gate = false, tool = true, pt = true},
+	{name = "旧口径", joker = false, gate = 0, yp = 0.55},
+	{name = "王压轴", joker = true, gate = 0, yp = 0.55},
+	{name = "主对不喂", joker = false, gate = 2, yp = 0.55},
+	{name = "主对证据口径", joker = false, gate = 1, yp = 0.55},
+	{name = "主单喂分.25", joker = false, gate = 0, yp = 0.25},
+	{name = "主单喂分.15", joker = false, gate = 0, yp = 0.15},
+	{name = "主单喂分.35", joker = false, gate = 0, yp = 0.35},
+	{name = "三项全开", joker = true, gate = 2, yp = 0.25},
 ]
 
 
@@ -42,18 +44,20 @@ func _initialize() -> void:
 		AiPlay.mate_certain_feed_on = true
 		AiPlay.infer_single_lead_on = false
 		AiPlay.safe_bait_on = true
-		AiPlay.dump_dead_suit_on = v.dead
-		AiPlay.keep_all_void_only = v.gate
-		AiPlay.tool_protect_on = v.tool
-		AiPlay.point_keep_on = v.pt
+		AiPlay.dump_dead_suit_on = true
+		AiPlay.keep_all_void_only = true
+		AiPlay.tool_protect_on = true
+		AiPlay.point_keep_on = true
+		AiPlay.lost_keep_joker_on = v.joker
+		AiPlay.pair_feed_gate = v.gate
+		AiPlay.yield_p_trump = v.yp
 		results[v.name] = _run_batch()
 		print("done variant=%s n=%d win%%=%.2f" % [v.name, results[v.name].n,
 			100.0 * results[v.name].wins / maxf(1.0, results[v.name].n)])
 	# 恢复默认（现行策略），防串扰后续使用
-	AiPlay.dump_dead_suit_on = true
-	AiPlay.keep_all_void_only = true
-	AiPlay.tool_protect_on = true
-	AiPlay.point_keep_on = true
+	AiPlay.lost_keep_joker_on = true
+	AiPlay.pair_feed_gate = 2
+	AiPlay.yield_p_trump = 0.25
 	_print_report(results)
 	quit(0)
 
@@ -129,7 +133,7 @@ func _print_report(results: Dictionary) -> void:
 		for seed in rec.value:
 			ev += rec.value[seed]
 		ev /= n
-		var line := "V=%-18s n=%-4d 庄胜=%.2f%%±%.2f 闲家期望=%+.3f（输局均级 %.2f / 胜局均级 %.2f）庄捉=%.1f 抠底=%.1f%%" % [
+		var line := "V=%-16s n=%-4d 庄胜=%.2f%%±%.2f 闲家期望=%+.3f（输局均级 %.2f / 胜局均级 %.2f）庄捉=%.1f 抠底=%.1f%%" % [
 			v.name, n, 100.0 * p, 100.0 * se, ev,
 			float(rec.win_level) / maxf(1.0, rec.wins),
 			float(rec.lose_level) / maxf(1.0, n - rec.wins),

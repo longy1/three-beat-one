@@ -829,15 +829,20 @@ func test_defender_feeds_points_when_teammate_may_beat(test) -> void:
 	test.eq(hold, [hand[0]], "双大王已现身、庄家出小王 → 无人能压 → 垫无分 ♥7 保留分牌")
 
 
-## 下分门槛的对子/杀主维度：未现身牌能压过庄家当前对子才下分——
-## 副R对领出时未现身的正R对可压（下分）；正R对已全部现身则无人能压（保留）
+## 下分门槛的对子/杀主维度：副牌领出时未现身主牌对能压过庄家当前对子才下分；
+## 主牌对子领出不按「未现身更高对子」喂分（pair_feed_gate，旧口径 0 才喂）；
+## 顶张全现身则无人能压（保留）
 func test_defender_feed_gate_pair_and_kill(test) -> void:
 	var t := TrumpInfo.new(Card.Suit.SPADE, Card.RANK_9)
 	var hand := [C(Card.Suit.HEART, Card.RANK_7, 0), C(Card.Suit.DIAMOND, Card.RANK_K, 0)]
-	# 庄家领 ♥99（副R对 500）：♠99（正R对 600）两张都未现身 → 队友可能压过 → 下分
+	# 庄家领 ♥99（副R对 500）：♠99（正R对）两张都未现身——主牌对轮默认不喂分
 	var plays_pair := [{seat = 2, cards = [C(Card.Suit.HEART, Card.RANK_9, 0), C(Card.Suit.HEART, Card.RANK_9, 1)], role = FollowRule.Role.LEAD}]
+	var hold_pair := AiPlay.choose_play(hand, t, plays_pair, 1, 2, [])
+	test.eq(hold_pair, [hand[0], hand[1]], "主牌对轮：未见更高对子也不喂分（♥7 先垫）")
+	AiPlay.pair_feed_gate = 0
 	var feed := AiPlay.choose_play(hand, t, plays_pair, 1, 2, [])
-	test.eq(feed, [hand[1], hand[0]], "正R对未现身 → 可能压过副R对 → 下分 ♦K（feed 分牌优先）")
+	test.eq(feed, [hand[1], hand[0]], "旧口径：正R对未现身 → 可能压过副R对 → 下分 ♦K（feed 分牌优先）")
+	AiPlay.pair_feed_gate = 2
 	# 顶张全现身（双大王对/双小王对/正R对均已出）→ 副R对已是现存最高 → 无人能压 → 保留分牌
 	var all_top_out := [
 		{plays = [
@@ -855,6 +860,89 @@ func test_defender_feed_gate_pair_and_kill(test) -> void:
 	var plays_club := [{seat = 2, cards = [C(Card.Suit.CLUB, Card.RANK_K, 0), C(Card.Suit.CLUB, Card.RANK_K, 1)], role = FollowRule.Role.LEAD}]
 	var feed_kill := AiPlay.choose_play(hand, t, plays_club, 1, 2, [])
 	test.check(feed_kill.has(hand[1]), "副牌领出 + 未现身主牌对可杀 → 下分 ♦K")
+
+
+## 主牌对子/拖拉机轮的提前喂分收口（用户报告「庄家出主牌对、其它闲家明显没对子时，
+## 无主闲家仍垫分」）：之后的队友只能用更高的完整主牌对压，未见「更高对子」几乎从不
+## 凑在队友手里 → 默认不喂分；旧口径（pair_feed_gate 0）见未见更高对子即喂；
+## 证据口径（1）仅当之后的队友未被判定无主牌对才喂
+func test_trump_pair_lead_void_defender_holds_points(test) -> void:
+	var t := TrumpInfo.new(Card.Suit.SPADE, Card.RANK_9)
+	# 本家（座位 1）无主，握 ♦K；庄家（座位 2）领 ♠KK（未现身的更高主牌对很多）
+	var hand := [C(Card.Suit.DIAMOND, Card.RANK_K, 0), C(Card.Suit.HEART, Card.RANK_7, 0),
+		C(Card.Suit.CLUB, Card.RANK_8, 0)]
+	var plays := [{seat = 2, cards = [C(Card.Suit.SPADE, Card.RANK_K, 0), C(Card.Suit.SPADE, Card.RANK_K, 1)],
+		role = FollowRule.Role.LEAD}]
+	var voids := [false, true, false, false]
+	var hold: Array = [hand[1], hand[2]]
+	var feed: Array = [hand[0], hand[1]]
+	test.eq(AiPlay.choose_play(hand, t, plays, 1, 2, [], voids), hold, "主牌对轮：无情报也不按未见更高对子喂分")
+	test.eq(AiPlay.choose_play(hand, t, plays, 1, 2, _pair_hist_exhaust(), voids), hold,
+		"之后的队友均已被判无主牌对 → 不喂分")
+	# 证据口径：队友情况未知 / 曾亮主牌对 → 喂；全部出过散主 → 不喂
+	# （甲随后出散主的夹具里队友丁垫过两张 ♥ → 守门避让，喂分后的无分牌改垫 ♣8）
+	var feed_after_shed: Array = [hand[0], hand[2]]
+	AiPlay.pair_feed_gate = 1
+	test.eq(AiPlay.choose_play(hand, t, plays, 1, 2, [], voids), feed, "证据口径：队友未被判定 → 喂 ♦K")
+	test.eq(AiPlay.choose_play(hand, t, plays, 1, 2, _pair_hist_exhaust(), voids), feed,
+		"证据口径：甲曾亮主牌对 → 仍可能压 → 喂 ♦K")
+	test.eq(AiPlay.choose_play(hand, t, plays, 1, 2, _pair_hist_exhaust() + [_pair_hist_all_exhaust()], voids), hold,
+		"证据口径：甲随后也出散主 → 全被判无 → 不喂")
+	# 旧口径：见未见更高对子即喂
+	AiPlay.pair_feed_gate = 0
+	test.eq(AiPlay.choose_play(hand, t, plays, 1, 2, _pair_hist_exhaust() + [_pair_hist_all_exhaust()], voids), feed_after_shed,
+		"旧口径：未见更高对子即喂 ♦K")
+	AiPlay.pair_feed_gate = 2
+
+
+## 历史轮夹具：庄家（2）领 ♥99（副R对）；丁（3）出 ♠7+♦8 散主 → 已无主牌对；
+## 甲（0）跟 ♠88 对子 → 曾持有主牌对；我（1）垫 ♦7♣7 → 公示无主
+func _pair_hist_exhaust() -> Array:
+	return [{plays = [
+		{seat = 2, cards = [C(Card.Suit.HEART, Card.RANK_9, 0), C(Card.Suit.HEART, Card.RANK_9, 1)], role = FollowRule.Role.LEAD},
+		{seat = 3, cards = [C(Card.Suit.SPADE, Card.RANK_7, 0), C(Card.Suit.DIAMOND, Card.RANK_8, 0)], role = FollowRule.Role.EXHAUST_FILL},
+		{seat = 0, cards = [C(Card.Suit.SPADE, Card.RANK_8, 0), C(Card.Suit.SPADE, Card.RANK_8, 1)], role = FollowRule.Role.FOLLOW_TYPE},
+		{seat = 1, cards = [C(Card.Suit.DIAMOND, Card.RANK_7, 0), C(Card.Suit.CLUB, Card.RANK_7, 0)], role = FollowRule.Role.DISCARD}],
+		winner = 2}]
+
+
+## 历史轮夹具：庄家（2）领 ♦22（副2对）；甲（0）出 ♠J+♠Q 散主 → 已无主牌对；
+## 丁（3）与我（1）垫牌 → 公示无主
+func _pair_hist_all_exhaust() -> Dictionary:
+	return {plays = [
+		{seat = 2, cards = [C(Card.Suit.DIAMOND, Card.RANK_2, 0), C(Card.Suit.DIAMOND, Card.RANK_2, 1)], role = FollowRule.Role.LEAD},
+		{seat = 3, cards = [C(Card.Suit.HEART, Card.RANK_A, 0), C(Card.Suit.HEART, Card.RANK_8, 0)], role = FollowRule.Role.DISCARD},
+		{seat = 0, cards = [C(Card.Suit.SPADE, Card.RANK_J, 0), C(Card.Suit.SPADE, Card.RANK_Q, 0)], role = FollowRule.Role.EXHAUST_FILL},
+		{seat = 1, cards = [C(Card.Suit.HEART, Card.RANK_Q, 0), C(Card.Suit.CLUB, Card.RANK_7, 1)], role = FollowRule.Role.DISCARD}],
+		winner = 2}
+
+
+## 之后的队友是否仍可能握有主牌对（_later_mate_may_hold_trump_pair）：公示无主、
+## 在主牌对/拖轮里出过散主（有对必跟对，规则 7.2）的队友恒无；曾亮主牌对且未再
+## 出散主者仍计入；主牌单牌轮与前置队友的出牌不构成证据
+func test_later_mate_trump_pair_inference(test) -> void:
+	var t := TrumpInfo.new(Card.Suit.SPADE, Card.RANK_9)
+	var plays := [{seat = 2, cards = [C(Card.Suit.SPADE, Card.RANK_K, 0), C(Card.Suit.SPADE, Card.RANK_K, 1)],
+		role = FollowRule.Role.LEAD}]
+	var voids := [false, true, false, false]
+	test.check(AiPlay._later_mate_may_hold_trump_pair([], plays, t, [false, false, false, false], 1, 2),
+		"无情报：之后的队友（3、0）未被判无")
+	test.check(not AiPlay._later_mate_may_hold_trump_pair([], plays, t, [true, true, false, true], 1, 2),
+		"之后的队友全部公示无主 → 无人可能压")
+	test.check(AiPlay._later_mate_may_hold_trump_pair(_pair_hist_exhaust(), plays, t, voids, 1, 2),
+		"丁出过散主被判无，甲曾亮主牌对 → 仍可能")
+	test.check(not AiPlay._later_mate_may_hold_trump_pair(
+		_pair_hist_exhaust() + [_pair_hist_all_exhaust()], plays, t, voids, 1, 2),
+		"甲随后也出散主 → 全被判无")
+	# 本家是甲（座位 0）：之后的队友只剩丁（3）→ 被判无
+	test.check(not AiPlay._later_mate_may_hold_trump_pair(_pair_hist_exhaust(), plays, t, voids, 0, 2),
+		"本家 0 的之后队友只有丁 → 被判无")
+	# 末位（plays 已三家）：之后无队友
+	var plays3 := plays + [
+		{seat = 3, cards = [C(Card.Suit.HEART, Card.RANK_A, 0), C(Card.Suit.HEART, Card.RANK_8, 0)], role = FollowRule.Role.DISCARD},
+		{seat = 0, cards = [C(Card.Suit.HEART, Card.RANK_Q, 0), C(Card.Suit.HEART, Card.RANK_J, 0)], role = FollowRule.Role.DISCARD}]
+	test.check(not AiPlay._later_mate_may_hold_trump_pair([], plays3, t, [false, false, false, false], 1, 2),
+		"末位无之后队友 → 无人可能压")
 
 
 ## ============================= 单牌轮前置让牌 / 抢牌权 =============================
@@ -888,6 +976,40 @@ func test_defender_yields_on_trump_probe(test) -> void:
 	var plays := [{seat = 2, cards = [C(Card.Suit.SPADE, Card.RANK_J, 0)], role = FollowRule.Role.LEAD}]
 	test.eq(AiPlay.choose_play(hand, t, plays, 3, 2), [hand[0]],
 		"探主单牌轮：让牌垫 ♠5（分随队友赢轮），♠A 不空耗在逼主上")
+
+
+## 主牌单牌轮前置位「有对才抢权」（用户口径「庄家出单张主不要一直抢着大：有对子才需要
+## 抢牌权，否则垫分让后面先大拿牌权——庄家上家拿牌权对庄家威胁最大」）：无副对时喂分
+## 门槛下调到 yield_p_trump，赢张留手；持副牌对子仍按 pair_keep_p 抢先手；之后队友
+## 压不住（p=0）照旧直接抢
+func test_trump_single_front_feeds_without_side_pair(test) -> void:
+	var t := TrumpInfo.new(Card.Suit.SPADE, Card.RANK_9)
+	# 庄家（2）领小王；丁（3）跟 ♠7；我（0）第二位跟牌，之后只剩队友 1。
+	# 我握大王 → 能压小王的未见牌只剩另一张大王（k=1），之后队友可压概率 p≈0.30
+	var plays := [
+		{seat = 2, cards = [C(Card.Suit.JOKER, Card.RANK_SMALL_JOKER, 0)], role = FollowRule.Role.LEAD},
+		{seat = 3, cards = [C(Card.Suit.SPADE, Card.RANK_7, 0)], role = FollowRule.Role.FOLLOW_TYPE}]
+	var big := C(Card.Suit.JOKER, Card.RANK_BIG_JOKER, 0)
+	var hand := [big, C(Card.Suit.SPADE, Card.RANK_K, 0), C(Card.Suit.SPADE, Card.RANK_5, 0),
+		C(Card.Suit.HEART, Card.RANK_7, 0), C(Card.Suit.CLUB, Card.RANK_8, 0)]
+	var p: float = AiPlay._mate_beat_prob(t.card_power(plays[0].cards[0]), TrumpInfo.CLASS_TRUMP, [],
+		plays, hand, t, [false, false, false, false], 2, -1)
+	test.check(p >= AiPlay.yield_p_trump and p < AiPlay.yield_p, "fixture p=%.2f 落在新旧门槛之间" % p)
+	test.eq(AiPlay.choose_play(hand, t, plays, 0, 2), [hand[2]],
+		"无副对：垫 ♠5 让后面先大拿牌权，大王留手")
+	# 持副牌对子 → 先手领对价值，阈值 pair_keep_p → 抢下
+	var pair_hand := [big, C(Card.Suit.SPADE, Card.RANK_K, 0), C(Card.Suit.SPADE, Card.RANK_5, 0),
+		C(Card.Suit.DIAMOND, Card.RANK_K, 0), C(Card.Suit.DIAMOND, Card.RANK_K, 1)]
+	test.eq(AiPlay.choose_play(pair_hand, t, plays, 0, 2), [big], "持 ♦KK 副对 → 抢牌权（下轮领对）")
+	# 之后队友无人能压（两张大王都在我手里）→ 照旧直接抢
+	var both := C(Card.Suit.JOKER, Card.RANK_BIG_JOKER, 1)
+	var sure_hand := [big, both, C(Card.Suit.SPADE, Card.RANK_K, 0), C(Card.Suit.SPADE, Card.RANK_5, 0),
+		C(Card.Suit.HEART, Card.RANK_7, 0)]
+	test.eq(AiPlay.choose_play(sure_hand, t, plays, 0, 2), [big], "p=0 → 大王直接抢下")
+	# 门槛回调到旧值（喂分门槛 0.55）→ 旧口径直接抢
+	AiPlay.yield_p_trump = 0.55
+	test.eq(AiPlay.choose_play(hand, t, plays, 0, 2), [big], "旧门槛 0.55 → 直接抢大王")
+	AiPlay.yield_p_trump = 0.25
 
 
 ## 桌面 ≥10 分稳收：不让牌（分值大到不值得赌队友）直接抢下
@@ -1175,6 +1297,40 @@ func test_point_ride_prefers_point_bearing_option(test) -> void:
 	test.eq(AiPlay._pick_winning_grab(winning).cards, [winning[0].cards[0]],
 		"point_ride_on 关闭 → 最小牌力 ♣J")
 	AiPlay.point_ride_on = true
+
+
+## 必输轮跟牌王压轴（用户报告「庄家出大王，闲家陪大王而不出 5/10/K」）：压不住且队友
+## 也压不住时按最小代价跟牌——手里只剩王加分牌时宁送分，王是绝对赢张留到后面赢轮；
+## 无分小主牌照旧先出；开关关闭回旧口径（王与无分小牌同档先出）
+func test_lost_follow_keeps_jokers_over_points(test) -> void:
+	var t := TrumpInfo.new(Card.Suit.SPADE, Card.RANK_9)
+	var big1 := C(Card.Suit.JOKER, Card.RANK_BIG_JOKER, 1)
+	var small0 := C(Card.Suit.JOKER, Card.RANK_SMALL_JOKER, 0)
+	var plays := [{seat = 2, cards = [C(Card.Suit.JOKER, Card.RANK_BIG_JOKER, 0)], role = FollowRule.Role.LEAD}]
+	# 大王 + ♠K + ♠5：旧口径把大王当「无分牌」先扔（陪王）；现行送 ♠5
+	var hand := [big1, C(Card.Suit.SPADE, Card.RANK_K, 0), C(Card.Suit.SPADE, Card.RANK_5, 0)]
+	test.eq(AiPlay.choose_play(hand, t, plays, 3, 2), [hand[2]], "必输轮：送 ♠5 不陪大王")
+	# 大王 + 小王 + ♠K：两王都留，送 ♠K
+	var hand2 := [big1, small0, C(Card.Suit.SPADE, Card.RANK_K, 0)]
+	test.eq(AiPlay.choose_play(hand2, t, plays, 3, 2), [hand2[2]], "大小王都在：送 ♠K")
+	# 有无分小主牌照旧先出（王的优先级只在分牌之后）
+	var hand3 := [big1, C(Card.Suit.SPADE, Card.RANK_7, 0), C(Card.Suit.SPADE, Card.RANK_5, 0)]
+	test.eq(AiPlay.choose_play(hand3, t, plays, 3, 2), [hand3[1]], "无分小主 ♠7 仍先于 ♠5 与王")
+	# 只剩王：被迫出（小王先于大王）
+	var hand4 := [big1, small0]
+	test.eq(AiPlay.choose_play(hand4, t, plays, 3, 2), [small0], "只剩两王 → 小王先出")
+	# 对子轮同理：大王对领出，小王对 + ♠55 → 送 ♠55 留小王对
+	var plays_pair := [{seat = 2, cards = [C(Card.Suit.JOKER, Card.RANK_BIG_JOKER, 0), C(Card.Suit.JOKER, Card.RANK_BIG_JOKER, 1)],
+		role = FollowRule.Role.LEAD}]
+	var hand5 := [small0, C(Card.Suit.JOKER, Card.RANK_SMALL_JOKER, 1),
+		C(Card.Suit.SPADE, Card.RANK_5, 0), C(Card.Suit.SPADE, Card.RANK_5, 1)]
+	var play5 := AiPlay.choose_play(hand5, t, plays_pair, 3, 2)
+	test.eq(play5, [hand5[2], hand5[3]], "对子轮：送 ♠55 留小王对")
+	test.check(FollowRule.is_legal(hand5, play5, Combo.detect(plays_pair[0].cards, t), t).legal, "跟对通过引擎校验")
+	# 开关关闭 → 旧口径：王作无分小牌先出
+	AiPlay.lost_keep_joker_on = false
+	test.eq(AiPlay.choose_play(hand, t, plays, 3, 2), [big1], "开关关闭：旧口径陪大王")
+	AiPlay.lost_keep_joker_on = true
 
 
 ## 主牌拖拉机轮跟牌（用户报告回归）：两对不成拖、主牌多于张数 → 两对都跟出
