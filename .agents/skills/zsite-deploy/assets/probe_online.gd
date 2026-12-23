@@ -9,6 +9,7 @@ var _stay := false
 var _hello_only := false
 var _created := false
 var _tick := 0
+var _cuts := 0  ## stay 模式：观察期内被切断并自动重连的次数
 
 
 func _initialize() -> void:
@@ -41,6 +42,11 @@ func _on_hello(_nick: String) -> void:
 	if _hello_only:
 		print("PROBE_HELLO_OK ", _nc.my_name)
 		quit(0)
+		return
+	if _created:
+		# 自动重连成功（令牌回房）：探针已在房间里，不能再建房，只记一次切断
+		_cuts += 1
+		print("PROBE_RECONNECTED ", (Time.get_ticks_msec() - _t0) / 1000, "s 切断后自动重连成功")
 		return
 	_nc.request_create()
 
@@ -75,12 +81,17 @@ func _process(_delta: float) -> bool:
 			quit(1)
 			return true
 		return false
-	# stay 模式：每 60s 报活，400s 仍连接则视为无 300s 切断
-	if _created and sec >= _tick * 60:
+	# stay 模式：每 60s 报活；400s 内无切断 → PROBE_STABLE，有切断但均自动重连 →
+	# PROBE_CUT_RECONNECTED（exit 2，区分「连接稳定」与「切断后重连兜底」）
+	if _created and sec >= (_tick + 1) * 60:
 		_tick += 1
-		print("PROBE_TICK ", _tick, "min 连接存活")
+		print("PROBE_TICK ", _tick, "min ", "连接存活" if _cuts == 0 else "（含 %d 次重连）" % _cuts)
 	if sec > 400:
-		print("PROBE_STABLE 400s 无切断")
-		quit(0)
+		if _cuts == 0:
+			print("PROBE_STABLE 400s 无切断")
+			quit(0)
+		else:
+			print("PROBE_CUT_RECONNECTED 400s 内切断 ", _cuts, " 次（均自动重连回房）")
+			quit(2)
 		return true
 	return false

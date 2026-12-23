@@ -41,7 +41,8 @@ GODOT_ARGS="--headless --path <src_root> res://server/server_main.tscn -- --port
 scripts/zsite-cli.sh check .zcode-site/stage
 ```
 
-期望 `{"status":"live","httpStatus":200}`。注入的 GODOT_BIN/GODOT_ARGS 用本机 Windows Godot
+期望 `{"status":"live","httpStatus":200}`（Windows 上 check 打印后不退出：包 `timeout`，事后清理
+13000/9080 残留进程，见 gotchas）。注入的 GODOT_BIN/GODOT_ARGS 用本机 Windows Godot
 替代云内 Linux 二进制（start.sh 检测到 GODOT_BIN 已设即跳过组装），把「Node 三服务 + ws
 代理 + Godot 子进程」整条链在本机跑通。
 
@@ -77,7 +78,9 @@ scripts/zsite-cli.sh deploy .zcode-site/stage --new --name "三打哈·三打一
    `Godot --headless --path <src_root> -s <repo>/.agents/skills/zsite-deploy/assets/probe_online.gd -- wss://<站点> 探针昵称` → `PROBE_OK <房间码>`
 5. **昵称在线占用制**：`-- hello` 模式 A/B（同昵称同时在线被拒；掉线 7s 后复用成功）；
    建过房的昵称宽限期内回来走重连回原房间（见 update.md 2026-11-18 在线占用制条目）
-6. **长连接**：`-- stay` 模式跑 400s → `PROBE_STABLE`（平台 300s 超时只作用于空闲连接）
+6. **长连接**：`-- stay` 模式跑 400s → 无切断 `PROBE_STABLE`（exit 0）；被切断会打印
+   `PROBE_RECONNECTED <秒>` 并以 `PROBE_CUT_RECONNECTED`（exit 2）收尾——2026-12-23 起平台在
+   300s 切断活跃连接（见 gotchas），此项现为「确认切断后自动重连回房可用」
 7. **浏览器**：打开站点截图主菜单 → 开始对局；联机菜单确认地址已预填 `wss://<站点>`。
    注意 Godot Web 文本输入对合成事件免疫（doc/coding.md §3），自动化打不了昵称，双人
    人工验收开两个浏览器窗口。

@@ -11,6 +11,29 @@
 
 ## 2026-12-23
 
+- **push + 试玩站重部署（用户需求「push并部署」）**（`AGENTS.md`、`README.md`、`tool/push_api.py`（新建）、
+  `.agents/skills/zsite-deploy/`（SKILL.md / gotchas.md / assets/probe_online.gd）、`doc/决策记录.md`）：
+  - push：并行全量 206/206 后直连 `git push` 被重置（Empty reply），改走 Git Data API 逐字节复刻 4 个提交
+    （30 个 blob → 4 tree → 4 commit → PATCH ref），tree/commit sha 全部与本地一致，远端 main = e74622e。
+    流程封装为 `tool/push_api.py`（sha 校验铁律内置；无可推提交时友好退出、带参数只打印用法）
+  - 部署：build-stage（Web + Server 双导出）→ 本地 check `{"status":"live","httpStatus":200}` → 导出的
+    server.pck 用编辑器版 Godot `--main-pack` 直接加载并起服、探针建房 `PROBE_OK` → deploy 成功
+    （deploymentId 2135563400616075264，版本 28，42.5MB）
+  - 云端验收：健康 200 / `/debug` listening 两栈 true / wss Upgrade 101 / 全链路探针 `PROBE_OK`；昵称在线
+    占用 A/B（同昵称同时在线被拒「该昵称已在其他设备登录」、掉线 8s 后复用成功）；浏览器实测主菜单 →
+    单机对局（发牌/叫分/叫主/扣底/出牌，电脑跟牌）→ 联机菜单地址预填 → 新建房间 → 补电脑开局，
+    服务端 AI 叫分 165 并出牌
+  - **发现 ①（平台）**：`stay` 长连接探针三次复测均在 **300–307s 被切断**（5s 心跳照发），客户端 1s 内
+    自动重连回原房间——与此前记录的「300s 超时只作用于空闲连接、400s+ 稳定」不符；本次未改联机层，
+    疑似平台侧对活跃连接也计时。探针原先在重连后重复建房、误报 `PROBE_ERR 你已在房间中`，已改为记
+    `PROBE_RECONNECTED` 并以 `PROBE_CUT_RECONNECTED`（exit 2）收尾；决策记录 §5「长连接」条改写为现状
+  - **发现 ②（本机）**：`zsite-cli.sh check` 在 Windows 上打印结果后不退出（start.sh 子进程树未被杀净），
+    check 包 `timeout` 并事后清理 13000/9080 残留；check 跑的是源码工程而非导出 pck，补了「编辑器版
+    Godot `--main-pack` 加载 server.pck 验证导出物」的做法。均写入 skill gotchas
+  - 踩坑：应用内浏览器面板在后台时不产帧（rAF 为 0），Godot Web 的主循环与计时器随之停摆——表现为
+    「等待电脑出牌」长时间不动，截图会强制出帧、随即推进；不是站点问题。截图在改视口/加载过程中会
+    拼接错位，等几秒重拍即可
+
 - **闲家残局留牌：死门先垫 + 工具牌 + 10/K（用户需求「想办法跑一些庄家扫荡但有个别副牌的残局场景，
   尝试深化闲家互相根据出牌内容的留牌策略，提高捉到庄家副牌的概率」）**（`core/ai_play.gd`、
   `test/calibrate_endgame.gd`（新建）、`test/calibrate_play.gd`、`test/test_ai_policy.gd`、

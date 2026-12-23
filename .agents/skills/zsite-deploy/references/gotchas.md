@@ -4,8 +4,11 @@
 
 - **只暴露 3000 一个公网端口**：第二个端口无法对公网开放。三服务（游戏/文件浏览/wss 联机）
   全部在 3000 由 Node 分流；HTTPS 在边缘终结，应用收到普通 HTTP（`X-Forwarded-*` 头）。
-- **HTTP Upgrade 会转发**（wss 可用），但**请求 300s 超时只作用于空闲连接**：应用层 5s 心跳
-  （NetClient PING）实测 400s+ 稳定。别按 300s 给用户制造焦虑文案。
+- **HTTP Upgrade 会转发**（wss 可用）。平台请求超时 300s：早期实测只作用于空闲连接（应用层 5s
+  心跳下 400s+ 稳定）；2026-12-23 重部署后三次 `stay` 探针均在 **300–307s 被切断**（心跳照发），
+  客户端 1s 内自动重连回原房间——疑似平台侧改为对活跃连接也计时。探针 stay 模式据此输出
+  `PROBE_CUT_RECONNECTED`（exit 2）；对局中的表现是每 5 分钟一次约 1s 的重连闪现，由重连/宽限
+  闭环兜底。别按 300s 给用户制造焦虑文案，但也不能承诺长连接不断。
 - **包内单文件 ≤25MB**（整个包 ≤200MB/解压 400MB）：Godot Web 的 `index.wasm`（~39.5MB）必须
   预 gzip（约 10MB）由 server.mjs 按 `Accept-Encoding` 透传 `Content-Encoding: gzip`；Linux
   无头模板（73.5MB→gzip ~28MB）必须 split 成 20MB 分片，云内 `cat | gunzip` 拼回。
@@ -41,6 +44,15 @@
   MSYS→Windows→MSYS 两次转换后丢失，Windows 风格 `P:/repo/...` 也不识别，均曾致
   `node: not found`）。zsite-cli.sh 已用 POSIX 绝对路径前置 assets/（node shim）。
 - `grep -c` 计数为 0 时退出码 1，会截断 `&&` 链——脚本里不要拿它当链中环节。
+- **check 打印结果后不退出**（Windows，插件 0.5.0）：`{"status":"live",...}` 已输出即通过，但
+  start.sh 的子进程树（env → node server.mjs → Godot）未被杀净，管道句柄让 CLI 进程挂着。
+  → check 命令一律包 `timeout`，事后按监听端口清理残留（`netstat -ano | grep LISTENING` 找
+  13000 / 9080 的 PID，`taskkill //PID <pid> //T //F`），否则残留的 9080 占用会让后续探针/
+  本地起服连接被拒。
+- check 跑的是**本机源码工程**（GODOT_ARGS 指向 src），不加载导出的 server.pck；要验证导出物
+  本身，用编辑器版 Godot 直接加载：`GODOT_PORT=9080 Godot_console.exe --headless --main-pack
+  build/server/server.pck res://server/server_main.tscn`（编辑器版无 server feature，须显式给场景），
+  再对 `ws://127.0.0.1:9080` 跑探针。
 - `-s` 脚本路径按 `res://` 解析：`--path` 指向别的目录时用**绝对路径**传探针脚本。
 - 探针要在服务器就绪后跑：全栈起服后 `sleep 6~8` 再发探针，否则吃「连接被拒」竞态。
 - 首次 `--import` 在全新目录会冒 ~7 条一次性 ERROR（冷缓存），第二次干净；test_components

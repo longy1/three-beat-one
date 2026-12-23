@@ -114,7 +114,7 @@ scene/    场景（与 script/ 子模块一一对应）
   menu/        main_menu.tscn / online_menu.tscn / room_lobby.tscn
 font/     NotoSansSC-Regular.subset.otf（中文子集 ~1.9MB，字集=源码递归扫描+GB2312 全集；重生成走 tool/subset_font.py）
 theme/    default.tres（项目默认字体主题，project.godot gui/theme/custom 引用）
-tool/     subset_font.py（字体子集化脚本；文案新增字符后重跑）
+tool/     subset_font.py（字体子集化脚本；文案新增字符后重跑）/ push_api.py（直连被重置时的补推：Git Data API 逐字节复刻）
 test/     test_framework.gd + test_base.gd/ui_test_base.gd（共享基类）+ suite_registry.gd（套件注册单一事实源）
           + test_*.gd（15 套件 206 用例，含 test_architecture.gd 架构守护、test_online.gd 联机回环、
           test_store.gd 存储套件、test_ui_occlusion.gd UI 遮挡回归（桌面+手机七阶段矩阵，UI 调整必跑））+ run_tests.gd + smoke_ui.gd
@@ -135,7 +135,7 @@ build/    导出产物（不入库；_font_src/ 为字体源本地缓存；导�
 
 - 提交信息：`类型: 中文摘要`，类型 ∈ feat/fix/ui/ai/docs/test/chore/refactor；一个主题一个提交。
 - **本地提交约定**：日常开发改动完成即按主题**本地 commit**（无需用户指示），**默认不 push**；push 仅在用户显式要求（「push/推送/推远端」）时执行。push 前必须先 `bash test/run_tests_parallel.sh` 并行全量确认全绿（本地 commit 前只需 `bash test/run_affected.sh` 受影响测试）。
-- **推送流程**（github.com 直连经常被重置，push 可能失败）：失败时改走 gh CLI 的 Git Data API **逐字节复刻提交**（树 → 提交 → PATCH refs/heads/main），保证远端 SHA 与本地一致：
+- **推送流程**（github.com 直连经常被重置，push 可能失败）：失败时改走 gh CLI 的 Git Data API **逐字节复刻提交**（树 → 提交 → PATCH refs/heads/main），保证远端 SHA 与本地一致。已封装为 `python tool/push_api.py`（下列步骤与校验铁律的脚本化，直接运行即可；手动执行时按下列步骤）：
   1. `git ls-tree -r -z HEAD`（**必须 -z**，否则中文文件名被转义成乱码字面量）+ `git cat-file blob` 构造 tree payload；**blob 一律 base64**（树里有字体/图标/GBK bat 等二进制）。多提交链式推送时，变更文件清单用 `git -c core.quotePath=false diff --name-only`（默认 quotePath 会把中文路径转义成字面量，漏建 blob 致远端引用悬空）
   2. `POST /git/trees`、`POST /git/commits`（作者/时间戳取自 `git cat-file commit HEAD`；**时区要 ISO 带冒号 `+08:00`**；**message 必须带尾随换行符**——git 规范，缺了 API 提交 sha 会与本地不一致）
   3. **校验铁律**：`POST /git/trees` 返回 sha 必须等于本地 `git rev-parse HEAD^{tree}`，`POST /git/commits` 返回 sha 必须等于本地 `git rev-parse HEAD`——任一不等**立即中止并报告**，禁止拿不一致的 sha 改引用（更不得 `reset --hard`）

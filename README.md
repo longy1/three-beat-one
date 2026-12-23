@@ -41,7 +41,7 @@ script/   表现层脚本（按模块划分子目录）
 scene/    场景（与 script/ 子模块对应）：table/ 牌桌场景；menu/ 主菜单与联机流程场景
 font/     中文字体子集（Web 导出必需：浏览器无系统字体回退）
 theme/    default.tres 默认字体主题
-tool/     subset_font.py 字体子集化脚本
+tool/     subset_font.py 字体子集化脚本 + push_api.py（直连被重置时的补推工具）
 test/     测试框架 + 共享基类（test_base / ui_test_base）+ 套件注册（suite_registry）+
           15 套件 206 用例（规则/剧本/AI 不变量/架构守护/存储/组件/主流程/UI 回归/遮挡回归/联机回环）
           + smoke_ui.gd 冒烟 + calibrate_bidding.gd 叫分校准工具
