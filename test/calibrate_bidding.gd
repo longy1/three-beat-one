@@ -3,13 +3,16 @@ extends SceneTree
 ##   Godot --headless --path . -s test/calibrate_bidding.gd
 ## 对「固定叫分 b × 庄家手牌强度分桶」做拒绝采样模拟，b 覆盖 130 底叫 + 135~200
 ## 每 5 分档（60 格），统计闲家捉分分布、庄胜率、平均级数与庄家期望收益 →
-## 打印校准表与 BID_CALIB 直贴格式。
+## 打印逐格统计、原始均值表与单调拟合表（BID_CALIB 取拟合表）。
+## 沿档位单调拟合（_isotonic_nonincreasing）：同一手牌下低叫分的结果恒不差于高叫分
+## （规则 9：同一捉分，低档多赢或少输），期望收益沿档位单调不增；逐格独立采样的噪声
+## 会破坏单调性（相邻档反复错位，argmax 被噪声尖峰牵着走），拟合后降方差且不引入偏。
 
 const B_LEVELS := [135, 140, 145, 150, 155, 160, 165, 170, 175, 180, 185, 190, 195, 200]
 const B130 := 130  # 底叫档（其它全 pass）
-const TRIALS_PER_CELL := 200
+const TRIALS_PER_CELL := 600  # 单轮 200 局/格的格内 SE≈0.3，相邻档会错位；三倍样本压噪声
 const STRENGTH_BINS := [[0, 35], [35, 50], [50, 65], [65, 999]]
-const ATTEMPT_CAP := 160000  # 60 格罕见桶尾采样上限（格数 2.5×于 24 格旧口径）
+const ATTEMPT_CAP := 480000  # 60 格罕见桶尾采样上限（与样本量同比放大）
 
 var rng := RandomNumberGenerator.new()
 
@@ -97,8 +100,8 @@ func _initialize() -> void:
 		print("CELL b=%d s=[%d,%d) n=%d win%%=%.1f mu=%.1f sigma=%.1f avg_gain=%.2f" %
 			[c[0], c[1], c[2], rec.n, 100.0 * rec.wins / rec.n, mu, sqrt(varian), rec.gain / rec.n])
 	print("===END===")
-	# BID_CALIB 直贴格式（升档全行；缺格跳过并以 CELL 行为准核查）
-	print("===TABLE===")
+	# 原始均值表 + 单调拟合表（BID_CALIB 取拟合表；缺格跳过并以 CELL 行为准核查）
+	var raw := {}
 	for b in [B130] + B_LEVELS:
 		var row: Array = []
 		var missing := false
@@ -107,8 +110,54 @@ func _initialize() -> void:
 			if not results.has(tkey) or int(results[tkey].n) == 0:
 				missing = true
 				break
-			row.append(snappedf(float(results[tkey].gain) / float(results[tkey].n), 0.01))
+			row.append(float(results[tkey].gain) / float(results[tkey].n))
 		if not missing:
-			print("\t%d: %s," % [b, str(row)])
+			raw[b] = row
+	var bids: Array = raw.keys()
+	bids.sort()
+	print("===TABLE===")
+	for b in bids:
+		print("\t%d: %s," % [b, str(_snap_row(raw[b]))])
 	print("===TABLE END===")
+	var smooth := {}
+	for i in STRENGTH_BINS.size():
+		var col: Array = []
+		for b in bids:
+			col.append(raw[b][i])
+		var fit: Array = _isotonic_nonincreasing(col)
+		for j in bids.size():
+			if not smooth.has(bids[j]):
+				smooth[bids[j]] = []
+			smooth[bids[j]].append(fit[j])
+	print("===TABLE_SMOOTH===")
+	for b in bids:
+		print("\t%d: %s," % [b, str(_snap_row(smooth[b]))])
+	print("===TABLE_SMOOTH END===")
 	quit(0)
+
+
+## 单调不增最小二乘拟合（池化相邻违反者）：values 按叫分升序，返回等长拟合值
+static func _isotonic_nonincreasing(values: Array) -> Array:
+	var blocks: Array = []  # { sum, n }：已合并块的均值沿下标不增
+	for v in values:
+		blocks.append({sum = float(v), n = 1})
+		while blocks.size() >= 2:
+			var a: Dictionary = blocks[blocks.size() - 2]
+			var b: Dictionary = blocks[blocks.size() - 1]
+			if float(a.sum) / int(a.n) >= float(b.sum) / int(b.n):
+				break
+			a.sum = float(a.sum) + float(b.sum)
+			a.n = int(a.n) + int(b.n)
+			blocks.remove_at(blocks.size() - 1)
+	var out: Array = []
+	for blk in blocks:
+		for i in int(blk.n):
+			out.append(float(blk.sum) / int(blk.n))
+	return out
+
+
+func _snap_row(row: Array) -> Array:
+	var out: Array = []
+	for v in row:
+		out.append(snappedf(float(v), 0.01))
+	return out

@@ -8,8 +8,8 @@ extends TestBase
 func test_choose_bid_levels(test) -> void:
 	AiPolicy.rng.seed = 2026
 	# 极强牌（四王 + ♠2 对 + ♥A 对 + ♣K 对，strength=107 → 校准桶 [65,∞)）。
-	# 缩水手牌（10 张）假想定主 {♠, R=2}：主牌仅 6 张、扫荡概率 ≈0.45 → 不及上探
-	# 门槛 0.92，上限档仅 EV argmax 的 135（满编 19 张的扫荡上探见 test_sweep_bid_cap）
+	# 缩水手牌（10 张）假想定主 {♠, R=2}：主牌仅 6 张、扫荡概率 ≈0.45 → 无特批资格，
+	# 135 档校准落噪声区（满编 19 张的扫荡特批见 test_sweep_bid_cap）
 	var strong: Array = [
 		C(Card.Suit.JOKER, Card.RANK_BIG_JOKER, 0), C(Card.Suit.JOKER, Card.RANK_BIG_JOKER, 1),
 		C(Card.Suit.JOKER, Card.RANK_SMALL_JOKER, 0), C(Card.Suit.JOKER, Card.RANK_SMALL_JOKER, 1),
@@ -29,19 +29,21 @@ func test_choose_bid_levels(test) -> void:
 		C(Card.Suit.SPADE, Card.RANK_A, 1), C(Card.Suit.HEART, Card.RANK_K, 0), C(Card.Suit.HEART, Card.RANK_K, 1),
 		C(Card.Suit.CLUB, Card.RANK_Q, 0), C(Card.Suit.DIAMOND, Card.RANK_2, 0),
 		C(Card.Suit.SPADE, Card.RANK_7, 0), C(Card.Suit.SPADE, Card.RANK_8, 0)]
-	# 策略口径：EV 定愿叫上限档、扫荡概率按档上探；
+	# 策略口径：校准 EV 定愿叫上限档、扫荡概率按档特批上探；
 	# 叫分一律 最高+5 平滑递进，不跳档
-	# 135 顶档 +0.54 转正（> 0.2 阈值）→ 直接参与
-	AiPolicy.rng.seed = 2026
-	test.eq(AiPolicy.choose_bid(strong, 130), 135, "强牌开叫：135 顶档转正直接参与")
-	# 有人已叫 135 且我极强 → 140 顶档 +0.11 落噪声区 → 40% 概率参与或放弃（两可断言）
+	# 顶档 135 校准 −0.40 落噪声区（−0.6~0.2）→ 40% 概率参与（扫荡概率 ≈0.45 无特批）
+	AiPolicy.rng.seed = 1
+	test.eq(AiPolicy.choose_bid(strong, 130), 135, "强牌开叫：135 落噪声区，抽中即参与")
+	AiPolicy.rng.seed = 2
+	test.eq(AiPolicy.choose_bid(strong, 130), GameEngine.BID_PASS, "强牌开叫：噪声区未抽中 → 放弃")
+	# 有人已叫 135 且我极强 → 140 档 −0.59 仍在噪声区 → 40% 概率参与或放弃（两可断言）
 	AiPolicy.rng.seed = 7
 	var near_cap: int = AiPolicy.choose_bid(strong, 135)
 	test.check(near_cap == GameEngine.BID_PASS or near_cap == 140,
 		"上限档附近：放弃或 +5 平滑（实际 %s）" % str(near_cap))
 	test.eq(AiPolicy.choose_bid(strong, 165), GameEngine.BID_PASS, "剩余档全部明确负 → 165 起放弃")
 	test.eq(AiPolicy.choose_bid(strong, 180), GameEngine.BID_PASS, "180 起越档 → 放弃")
-	# 中等牌：135 顶档校准 −1.97 明确负、扫荡概率不足无特批 → 放弃
+	# 中等牌：135 档校准 −2.25 明确负、扫荡概率不足无特批 → 放弃
 	test.eq(AiPolicy.choose_bid(medium, 130), GameEngine.BID_PASS, "中等牌负 EV 无特批 → 放弃")
 
 
@@ -126,7 +128,7 @@ func _sweep_top_miss() -> Array:
 		C(Card.Suit.HEART, Card.RANK_7, 0), C(Card.Suit.HEART, Card.RANK_8, 0), C(Card.Suit.SPADE, Card.RANK_7, 0)]
 
 
-## ♥ KQJ10 四连对 + ♠A 单张补满 19 张：主牌 9 张、P≈0.74、EV −1.88 弱负（特批通道 fixture）
+## ♥ KQJ10 四连对 + ♠A 单张补满 19 张：主牌 9 张、P≈0.74，135 档校准 −2.12 跌破特批下限（不开叫 fixture）
 func _sweep_mid_long() -> Array:
 	return [
 		C(Card.Suit.HEART, Card.RANK_K, 0), C(Card.Suit.HEART, Card.RANK_K, 1),
@@ -168,60 +170,94 @@ func test_sweep_bid_cap_follows_prob(test) -> void:
 	var ev200: Array = [{value = 130, passed = false}, {value = 200, passed = false},
 		{value = 0, passed = false}, {value = 0, passed = false}]
 	test.eq(AiPolicy.choose_bid(strong19, 130), 135, "扫荡手同样 +5 平滑递进（不跳档）")
-	test.eq(AiPolicy.choose_bid(strong19, 155), 160, "扫荡特批：155 档跟叫 160（加叫档 EV −0.25 弱负放行）")
+	test.eq(AiPolicy.choose_bid(strong19, 155), 160, "扫荡特批：155 档跟叫 160（加叫档校准 −1.32 弱负放行）")
 	test.eq(AiPolicy.choose_bid(strong19, 160), GameEngine.BID_PASS,
-		"165 档起特批收紧（−1.51 属明确负）→ 收手，不再跟叫 170")
+		"165 档起特批收紧（−1.61 属明确负）→ 收手，不再跟叫 170")
 	test.eq(AiPolicy.choose_bid(strong19, 165), GameEngine.BID_PASS, "165 起放弃")
 	test.eq(AiPolicy.choose_bid(strong19, 195), GameEngine.BID_PASS,
-		"200 顶档（−1.41）不再凭特批上顶 → 放弃")
+		"200 档（−2.39）不再凭特批上顶 → 放弃")
 	# 对手已叫 200：证据斜率 0.06 压低概率至特批门槛（0.7）之下 → 放弃
 	test.eq(AiPolicy.choose_bid(strong19, 155, 0, ev200), GameEngine.BID_PASS,
 		"对手已叫 200 → 证据压制 + 特批门槛收紧 → 放弃")
 	test.eq(AiPolicy.choose_bid(thin, 165), GameEngine.BID_PASS, "强而主薄（P≈0.38）不上探 → 165 仍放弃")
-	test.eq(AiPolicy.choose_bid(mid_long, 130), 135, "长主无王（EV −1.88 弱负）扫荡特批参与")
+	# 长主无王：135 档校准 −2.12 已跌破特批下限（−2.0）→ 扫荡概率 0.74 也不开叫
+	test.eq(AiPolicy.choose_bid(mid_long, 130), GameEngine.BID_PASS, "135 档跌破特批下限 → 不开叫")
 	# 满灌长主手（P=1.0）：签抽未中 → 不再恒冲顶，与普通扫荡手一样止步 160
 	test.check(AiBidding._hand_lottery(loaded) >= AiBidding.SWEEP_TOP_CHANCE, "loaded fixture 签抽未中前提")
 	test.eq(AiPolicy.choose_bid(loaded, 155), 160, "签抽未中的满灌手：特批爬到 160")
 	test.eq(AiPolicy.choose_bid(loaded, 160, 0, ev200), GameEngine.BID_PASS,
 		"签抽未中的满灌手对 200 加叫证据收手（不再恒放手叫满）")
 	test.eq(AiPolicy.choose_bid(loaded, 195), GameEngine.BID_PASS, "签抽未中：无证据亦不凭特批叫满")
-	# 长套无王但结构极强（P=1.0、签抽未中）：特批爬到 160 为止，不再极端探顶
+	# 长套无王但结构极强（P=1.0、签抽未中、强度 65 桶间插值）：135/140 档弱负放行，
+	# 145 档 −2.02 跌破下限 → 特批爬到 140 为止，不再极端探顶
 	test.check(AiBidding._hand_lottery(long_suit) >= AiBidding.SWEEP_TOP_CHANCE, "long_suit fixture 签抽未中前提")
-	test.eq(AiPolicy.choose_bid(long_suit, 155), 160, "长套无王：特批爬到 160")
+	test.eq(AiPolicy.choose_bid(long_suit, 130), 135, "长套无王：135 档弱负 → 开叫")
+	test.eq(AiPolicy.choose_bid(long_suit, 135), 140, "长套无王：140 档弱负 → 跟叫")
+	test.eq(AiPolicy.choose_bid(long_suit, 140), GameEngine.BID_PASS, "145 档跌破特批下限 → 收手")
 	test.eq(AiPolicy.choose_bid(long_suit, 195), GameEngine.BID_PASS, "签抽未中 + 特批收紧 → 不探顶")
 
 
 ## 放手冲顶签抽（顶分不纯 EV 驱动）：资格档（固有 P ≥ SWEEP_TOP_P，无恒冲顶档——模型 P 在
-## 顶端饱和，P=1.0 的手约占一成）按手牌签抽固定比例放手——命中者无视 EV 与对手加叫证据
-## 一路叫满（承诺不回退，签抽由牌值键派生、整场拍卖判定一致）；未中者走 EV/特批常规通道，
-## 特批自 165 档收紧故至多爬到 160。fixture 前提（档位与签抽结果）全部自锁断言，常量再调不虚
+## 顶端饱和，P=1.0 的手约占一成）按手牌签抽固定比例放手——放手只豁免 EV、不豁免对手加叫
+## 证据：带证据的扫荡把握跌破扫荡特批门槛即回落为普通手（及时收手），证据压不下去的
+## 碾压手才叫满；未中者走 EV/特批常规通道，特批自 165 档收紧故至多爬到 160。
+## fixture 前提（档位、签抽与证据下的把握）全部自锁断言，常量再调不虚
 func test_sweep_top_charge_lottery(test) -> void:
 	var fire: Array = _sweep_top_fire()
 	var miss: Array = _sweep_top_miss()
+	var monster: Array = _sweep_monster_fire()
+	var ev180: Array = [{value = 130, passed = false}, {value = 180, passed = false},
+		{value = 0, passed = false}, {value = 0, passed = false}]
+	var ev195: Array = [{value = 130, passed = false}, {value = 195, passed = false},
+		{value = 0, passed = false}, {value = 0, passed = false}]
+	var ev200: Array = [{value = 130, passed = false}, {value = 200, passed = false},
+		{value = 0, passed = false}, {value = 0, passed = false}]
 	for h in [fire, miss]:
 		var own: float = AiPolicy.sweep_prob(h)
 		test.check(own >= AiBidding.SWEEP_TOP_P and own < AiBidding.SWEEP_EXTREME_P,
 			"fixture 固有 P=%.4f 应落放手资格档 [%.3f, %.3f)" % [own, AiBidding.SWEEP_TOP_P, AiBidding.SWEEP_EXTREME_P])
-	var ev200: Array = [{value = 130, passed = false}, {value = 200, passed = false},
-		{value = 0, passed = false}, {value = 0, passed = false}]
-	var ev180: Array = [{value = 130, passed = false}, {value = 180, passed = false},
-		{value = 0, passed = false}, {value = 0, passed = false}]
 	test.check(AiBidding._hand_lottery(fire) < AiBidding.SWEEP_TOP_CHANCE, "fire fixture 签抽命中前提")
 	test.check(AiBidding._hand_lottery(miss) >= AiBidding.SWEEP_TOP_CHANCE, "miss fixture 签抽未中前提")
-	# 对手 180 加叫证据下分道扬镳：放手手承诺不回退继续爬，未中手被证据压回收手
-	test.eq(AiPolicy.choose_bid(fire, 175, 0, ev180), 180, "放手承诺不随对手 180 加叫证据回退")
+	test.check(AiPolicy.sweep_prob(fire, [180]) < AiBidding.SWEEP_GATE_P, "资格档 fixture 对手 180 加叫后跌破特批门槛前提")
+	test.check(AiPolicy.sweep_prob(monster) >= AiBidding.SWEEP_EXTREME_P
+		and AiBidding._hand_lottery(monster) < AiBidding.SWEEP_TOP_CHANCE,
+		"碾压手 fixture：P=1.0 且签抽命中前提")
+	test.check(AiPolicy.sweep_prob(monster, [195]) >= AiBidding.SWEEP_GATE_P,
+		"碾压手 fixture：对手 195 加叫证据下把握仍达特批门槛前提")
+	# 无证据：放手手一路叫满
+	test.eq(AiPolicy.choose_bid(fire, 195), 200, "资格档签抽命中、无证据 → 195 起放手叫满")
+	# 对手 180 / 200 加叫证据：放手不豁免证据——资格手把握跌破门槛即收手，与未中手一致
+	test.eq(AiPolicy.choose_bid(fire, 175, 0, ev180), GameEngine.BID_PASS,
+		"放手手对 180 加叫证据收手（放手只豁免 EV）")
 	test.eq(AiPolicy.choose_bid(miss, 175, 0, ev180), GameEngine.BID_PASS,
-		"未放手手对 180 加叫证据及时收手（对照承诺不回退）")
-	# 对手 200 加叫证据下同理：放手手叫满，未中手（特批被证据压到门槛下）放弃
-	test.eq(AiPolicy.choose_bid(fire, 195, 0, ev200), 200, "放手承诺不随对手 200 加叫证据回退")
+		"未放手手对 180 加叫证据及时收手")
+	test.eq(AiPolicy.choose_bid(fire, 195, 0, ev200), GameEngine.BID_PASS,
+		"放手手对 200 加叫证据收手")
 	test.eq(AiPolicy.choose_bid(miss, 195, 0, ev200), GameEngine.BID_PASS,
 		"未放手手被 200 加叫证据压回（特批门槛下）→ 放弃")
-	# 无证据：放手手承诺叫满；未放手手凭特批只爬到 160——165 档起特批收紧，不奔 200
-	test.eq(AiPolicy.choose_bid(fire, 195), 200, "资格档签抽命中 → 195 起放手叫满")
+	# 碾压手：证据压不下去 → 对手 180 / 195 加叫仍继续叫满
+	test.eq(AiPolicy.choose_bid(monster, 180, 0, ev180), 185, "碾压手对 180 加叫证据继续跟叫")
+	test.eq(AiPolicy.choose_bid(monster, 195, 0, ev195), 200, "碾压手对 195 加叫证据仍叫满")
+	# 未放手手凭特批只爬到 160——165 档起特批收紧，不奔 200
 	test.eq(AiPolicy.choose_bid(miss, 155), 160, "未放手手凭特批爬到 160")
 	test.eq(AiPolicy.choose_bid(miss, 160), GameEngine.BID_PASS,
 		"未放手手：165 档起特批收紧 → 不奔 200")
 	test.eq(AiPolicy.choose_bid(miss, 195), GameEngine.BID_PASS, "未放手手不再凭特批通道叫满")
+
+
+## 碾压手 fixture：四王 + ♥AAKKQQJJ1010 五连对 + 五张散牌补满 19 张——P=1.0 且持主余量极大，
+## 对手 195 加叫证据下带证据的把握仍 ≈0.89（资格档 fire 同口径为 ≈0.54）；签抽命中
+func _sweep_monster_fire() -> Array:
+	return [
+		C(Card.Suit.JOKER, Card.RANK_BIG_JOKER, 0), C(Card.Suit.JOKER, Card.RANK_BIG_JOKER, 1),
+		C(Card.Suit.JOKER, Card.RANK_SMALL_JOKER, 0), C(Card.Suit.JOKER, Card.RANK_SMALL_JOKER, 1),
+		C(Card.Suit.HEART, Card.RANK_A, 0), C(Card.Suit.HEART, Card.RANK_A, 1),
+		C(Card.Suit.HEART, Card.RANK_K, 0), C(Card.Suit.HEART, Card.RANK_K, 1),
+		C(Card.Suit.HEART, Card.RANK_Q, 0), C(Card.Suit.HEART, Card.RANK_Q, 1),
+		C(Card.Suit.HEART, Card.RANK_J, 0), C(Card.Suit.HEART, Card.RANK_J, 1),
+		C(Card.Suit.HEART, Card.RANK_10, 0), C(Card.Suit.HEART, Card.RANK_10, 1),
+		C(Card.Suit.DIAMOND, Card.RANK_7, 0), C(Card.Suit.DIAMOND, Card.RANK_8, 0),
+		C(Card.Suit.CLUB, Card.RANK_7, 0), C(Card.Suit.SPADE, Card.RANK_9, 1), C(Card.Suit.SPADE, Card.RANK_8, 1)]
 
 
 func test_choose_trump_prefers_long_suit(test) -> void:
