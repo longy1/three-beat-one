@@ -15,9 +15,11 @@ const BASE_BID := 130  ## 抓牌庄家底叫（与 Auction.DEALER_BASE_BID 同�
 ## 张数 1:1 抽干——扫荡成立 ⇔ 我方持主 ≥ 每家闲家持主。概率抬升愿叫上限档
 ## （≥0.92→165 / ≥0.97→180 / ≥0.985→200）并在 ≥0.7 时特批参与（EV 弱负也叫）。
 ## 规则 9 胜线 205：叫 200 时闲家只需捉 5 分，即使扫荡成功也几乎守不住，
-## 故 200 仅极端概率（≥0.985）恒探、180 档（≥SWEEP_TOP_P）按手牌签抽比例探
-## （顶分不纯 EV 驱动）。实测锚点（1200 手探针，闯底补对口径）：平均 P≈0.73、
+## 故 200 仅由资格档（≥SWEEP_TOP_P）按手牌签抽比例冲顶（顶分不纯 EV 驱动）。
+## 实测锚点（1200 手探针，闯底补对口径）：平均 P≈0.73、
 ## P≥0.75 约 51%、P≥0.55 约 59%、P≥0.92 约 22%；四王/长主强手 ≈0.9+；对手加叫压低明显。
+## 模型 P 在顶端饱和（P≥0.985 与 P=1.0 的手同为约 10%，无法再分档），且「抽干主牌」
+## 的把握不等于「闲家零捉分」：200 成交局的庄家零捉分率实测仅约 25%，故不设恒冲顶档。
 const SWEEP_SLOPE := 0.10         ## 持主余量（张）→ 概率斜率
 const SWEEP_SPREAD := 2.0         ## 「最大一家持主」高于均摊的散布余量
 const EVIDENCE_SLOPE := 0.06      ## 对手加叫每 1 分折算的期望持主增量
@@ -28,17 +30,20 @@ const CTRL_PER_PERMANENT := 0.06  ## 每张常主（王/2/R）的控制加成
 const CTRL_PERMANENT_CAP := 8     ## 常主控制加成封顶张数
 const SWEEP_GATE_P := 0.7         ## 扫荡特批参与门槛（概率）：低于此概率的手不因
                                   ## 扫荡而参与叫分（用户定夺收紧，控 150+ 出现率）
-const SWEEP_GATE_FLOOR := -2.0    ## 扫荡特批允许的 EV 下限。注意 argmax 只评估高于
-                                  ## 现最高的档：阶梯上升时剩余档的相对最优持续抬升
-                                  ## best_b——特批参与的手一路爬至剩余档 EV 跌破本
-                                  ## 下限为止（全档位口径下顶档手可循 EV 爬满 200；
-                                  ## 放手签抽是与之并行的非 EV 通道）
-const SWEEP_EXTREME_P := 0.985     ## 极端扫荡门槛：无视 EV 放手一搏（现最高逼近封顶
-                                  ## 时中强度手的剩余档 EV 已跌破特批下限，此档兜底）
+const SWEEP_GATE_FLOOR := -2.0    ## 扫荡特批允许的 EV 下限，按**实际加叫档**（现最高 +5）
+                                  ## 的校准收益判定：加叫即按该档成交，不必为剩余档里
+                                  ## 噪声抬高的某一档买单；特批参与的手爬到加叫档 EV
+                                  ## 跌破本下限为止
+const SWEEP_GATE_TIGHT_FROM := 165  ## 特批收紧起点档：≥ 此档只认噪声区下沿（校准表顶档
+                                    ## 165 及以上各档 −1.0~−2.1 互相矛盾、无可信梯度，
+                                    ## 统称明确负）——不再凭特批爬向 200
+const SWEEP_GATE_FLOOR_HIGH := -0.6
+const SWEEP_EXTREME_P := 0.985     ## 扫荡上探 200 档的资格门槛（_sweep_cap；只抬愿叫上限，
+                                    ## 是否跟到顶仍取决于 EV/特批/放手）
 const SWEEP_TOP_P := 0.97          ## 冲顶放手资格门槛（无证据口径，与 180 上探档同档）
-const SWEEP_TOP_CHANCE := 0.35     ## 资格手放手冲 200 的签抽比例：极端档恒放手，此档
-                                   ## 按手牌签抽固定比例无视 EV 冲顶（顶分不纯 EV
-                                   ## 驱动，用户定夺；放手承诺不随对手加叫回退）
+const SWEEP_TOP_CHANCE := 0.35     ## 资格手放手冲 200 的签抽比例：资格档按手牌签抽固定
+                                   ## 比例无视 EV 冲顶（顶分不纯 EV 驱动，用户定夺；
+                                   ## 放手承诺不随对手加叫回退）
 
 
 ## 手牌强度评分（叫主前，不区分主副）：王/2/A/K 加权 + 对子 + 潜在拖拉机；
@@ -253,14 +258,20 @@ static func _hand_lottery(hand: Array) -> float:
 	return float(absi(hash("_".join(keys))) % 100000) / 100000.0
 
 
+## 扫荡特批在某加叫档的 EV 下限：< SWEEP_GATE_TIGHT_FROM 放行弱负（SWEEP_GATE_FLOOR）；
+## 自该档起收到噪声区下沿——顶档手 165 及以上各档校准值均为明确负，特批不再抬升
+static func _gate_floor(step: int) -> float:
+	return SWEEP_GATE_FLOOR_HIGH if step >= SWEEP_GATE_TIGHT_FROM else SWEEP_GATE_FLOOR
+
+
 ## 返回意向叫分或 BID_PASS。
 ## 策略：校准 EV 只用来选出「愿叫上限档」
 ## ——期望 > 0.2 才愿意叫；-0.6~0.2 噪声区 40% 概率参与；扫荡概率 ≥ SWEEP_GATE_P
-## 且 EV 弱负（> SWEEP_GATE_FLOOR）时扫荡特批参与。实际叫分 = 当前最高 + 5，逐轮
-## 平滑递进到上限档；固有扫荡概率 ≥ SWEEP_TOP_P 的强主手按手牌签抽比例「放手冲顶」
-## （判定不随对手加叫变化、放手后无视 EV 直上 200，极端档恒放手）；未放手的手按
-## 带证据的 _sweep_cap 抬升上限（对手加叫即时压低概率）。my_seat/seat_bids 提供
-## 拍卖叫分证据（缺省 = 无拍卖证据）。
+## 且**实际加叫档**（现最高 +5）EV 高于该档下限（_gate_floor）时扫荡特批参与。
+## 实际叫分 = 当前最高 + 5，逐轮平滑递进到上限档；固有扫荡概率 ≥ SWEEP_TOP_P 的
+## 强主手按手牌签抽比例「放手冲顶」（判定不随对手加叫变化、放手后无视 EV 直上 200，
+## 资格档一律签抽、无恒冲顶档）；未放手的手按带证据的 _sweep_cap 抬升上限（对手加叫
+## 即时压低概率）。my_seat/seat_bids 提供拍卖叫分证据（缺省 = 无拍卖证据）。
 static func choose_bid(hand: Array, highest_bid: int, rng: RandomNumberGenerator,
 		my_seat := -1, seat_bids: Array = []) -> int:
 	var s: float = float(hand_strength(hand))
@@ -280,12 +291,11 @@ static func choose_bid(hand: Array, highest_bid: int, rng: RandomNumberGenerator
 	# 冲顶放手：按**无证据**的自身扫荡把握 + 手牌签抽判定，判定逐轮稳定（签抽与
 	# 固有概率都不随拍卖变化）——放手后不因对手加叫证据退缩（赌性承诺，顶分不纯
 	# EV 驱动）；EV/上限/特批路径仍用带证据的 sweep 及时更新
-	var ambitious := sweep_own >= SWEEP_TOP_P \
-		and (sweep_own >= SWEEP_EXTREME_P or _hand_lottery(hand) < SWEEP_TOP_CHANCE)
+	var ambitious := sweep_own >= SWEEP_TOP_P and _hand_lottery(hand) < SWEEP_TOP_CHANCE
 	var willing := best_gain > 0.2 or (best_gain > -0.6 and rng.randf() < 0.4)
 	if not willing and ambitious:
 		willing = true  # 放手冲顶：抽干对手主牌的把握足以无视弱负期望（用户定夺）
-	if not willing and sweep >= SWEEP_GATE_P and best_gain > SWEEP_GATE_FLOOR:
+	if not willing and sweep >= SWEEP_GATE_P and _calib_gain(highest_bid + 5, s) > _gate_floor(highest_bid + 5):
 		willing = true  # 扫荡特批：抽干对手主牌的把握足以补偿弱负期望
 	if not willing:
 		return BID_PASS
