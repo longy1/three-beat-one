@@ -15,7 +15,7 @@
   （`script/table/trump_rank_picker.gd`、`script/table/game_table.gd`、`script/table/mobile/layout.gd`、
   `script/ui_style.gd`、`script/table/card_widget.gd`、`test/test_ui.gd`、`test/test_ui_occlusion.gd`、
   `test/test_flow.gd`、`test/test_online.gd`、`doc/coding.md`、`doc/决策记录.md`、`static/ui-mockup.svg`、
-  `AGENTS.md`、`README.md`；定夺见 [决3]）：
+  `AGENTS.md`、`README.md`、`TODO.md`；定夺见 [决3]）：
   - **面板**：`TrumpRankPicker` 重做——上行 4 花色符号（♠→♥→♣→♦，♥♦ 红字 `SUIT_RED` = 卡面红提亮适配
     深色钮底；四钮 `EXPAND_FILL` 等分整行、与点数网格同宽）→ 10 点数每行 5（5 7 8 9 10 / J Q K A 2）→
     底部【确认叫主】。点选只高亮、两项齐备确认键才可用（就绪 = 金字）、点确认才发
@@ -36,7 +36,20 @@
   - **用例**（210→211）：`test_trump_rank_picker_shows_all_ranks` 改锁 4 花色一行 + 每行 5 + 10 点数（牌堆
     树序锁保留）；新增 `test_trump_picker_confirm_gates_submit`（点花色/点数均不提交、未选齐确认键禁用、
     金框唯一且改选迁移、提交 = 面板当前选中）；遮挡矩阵 P3 改为叫主面板三类按钮顶命中 + **空间冲突锁**
-    （不压座位面板 / 不压手牌牌面 / 横向在主牌桌区域内，桌面手机双口径）
+    （不压座位面板 / 不压手牌牌面 / 横向在主牌桌区域内，桌面手机双口径）；`test_ui_online_table` 叫主改走
+    面板真实路径（点选 → 确认 → 服务器回放进扣底）
+  - **复活 `test_ui_online_table`**（TODO 既有条目）：该用例一直在 760 行静默中止却被计为通过——`_until`
+    的 lambda 里给局部变量 `table` 赋值，GDScript lambda **按值捕获**局部变量，赋值出不了 lambda，外层
+    `table` 恒 null → 访问 `.engine` 报 SCRIPT ERROR、后续断言全部跳过。修法 = 持有者字典回写 + 按房间码
+    取房。复活后首次真正运行暴露 6 条陈旧断言，逐条甄别：4 条（弹层锚点 ×4、回主菜单）是**时序伪象**——
+    其它联机用例 `_cleanup_room()` 关房弹出的累计分窗无人关闭，残留 root 被本用例按名命中（确定回调指向
+    已释放客户端）→ `_free_clients()` 末尾统一清理 `ScoresDialog*`；1 条（补位电脑名「电脑·丙」vs 实际
+    「丙」）是**命名漂移**——`game_start` 消息带 `members` 但客户端只在 ROOM_STATE 广播时更新
+    `room_state`，而 `start_game(fill_ai)` 后并无该广播，真实流程同样显示缺省名：属联机层既有缺陷，本次
+    不动 net 层，用例锁现行行为并记 TODO 待定夺；最后 1 条是推进对局前未等发牌动画走完 → 动画协程中途
+    重灌触发 `DealAnimator.play` 越界（[码5] 既有纪律），用例改为等 `_deal_active` 清零
+  - 对照基线：改动前并行全量日志有 2 处 SCRIPT ERROR（上述静默中止 + `test_flow` 内 `DealAnimator.play`
+    越界），改动后剩 1 处（test_flow 那处为既有问题，记 TODO）
   - 视觉验收：窗口模式截图（`build/anim_capture/trump_picker_{desktop,mobile}_{idle,selected}.png`，脚本
     放仓库外不入库）；字体子集重跑后字节一致（新文案均在 GB2312 内），字体无变更
   - 踩坑：① 截图脚本把 `_ai_delay_scale` 设为 0 会让 `_ai_timer.wait_time = 0`（Timer 报错且 timeout

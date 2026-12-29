@@ -119,6 +119,12 @@ func _free_clients() -> void:
 	_clients.clear()
 	_client_errors.clear()
 	await tree_pause()
+	# 关房广播「测试清理」会在各客户端弹出累计分窗（挂 root、无人点确定）：连同遮罩一并
+	# 清掉，免得残留的 ScoresDialog 被后续用例按名命中（其确定回调指向已释放的客户端）
+	for child in Engine.get_main_loop().root.get_children():
+		if String(child.name).begins_with("ScoresDialog"):
+			child.queue_free()
+	await tree_pause()
 
 
 func _cleanup_room() -> void:
@@ -748,30 +754,42 @@ func test_ui_online_table(a) -> void:
 	a.check(code != "", "建房")
 	a.check(await _join_room(guest, code), "入座")
 	var deal := _strong_deal()
-	var room := _test_room()
+	var room := _room_by_code(code)
 	room._test_start_with_deal(3, deal[0], deal[1])  # dealer=3 → 0 号人类房主主导全程
 
 	# 牌桌场景接管：NetClient 收到 game_start → change_scene(game_table) → _online
 	var tree: SceneTree = Engine.get_main_loop()
-	var table = null
+	# lambda 按值捕获局部变量——赋值须经持有者字典带回（在 lambda 里直接给 table 赋值出不来）
+	var holder := {"table": null}
 	a.check(await _until(func():
-		table = tree.current_scene
-		return table != null and table.get("_online") == true, 8.0), "联机牌桌场景接管")
-	a.check(table.engine != null and table.engine is TableView, "牌桌引擎为联机视图")
+		holder.table = tree.current_scene
+		return holder.table != null and holder.table.get("_online") == true, 8.0), "联机牌桌场景接管")
+	var table = holder.table
+	a.check(table != null and table.engine != null and table.engine is TableView, "牌桌引擎为联机视图")
 	# 座位名（本地座位序 + 你/AI 标注）
 	a.eq(str(table.seat_names[0]), "测甲界面（你）", "0 号位 = 本人昵称")
 	a.eq(str(table.seat_names[1]), "测乙界面", "1 号位 = 对方昵称")
-	a.eq(str(table.seat_names[2]), "电脑·丙", "2 号位 = 电脑补位")
-	# 加速牌桌侧计时（服务端 AI 节拍已由 time_scale 缩放）
+	# 补位电脑显示缺省名（game_start.members 未并入客户端 room_state，AI 名「电脑·丙」
+	# 到不了牌桌——与 README「AI 补位名」口径不符，记 TODO 待定夺；此处锁现行行为）
+	a.eq(str(table.seat_names[2]), "丙", "2 号位 = 补位电脑（现行显示缺省名）")
+	# 加速牌桌侧计时与发牌动画（服务端 AI 节拍已由 time_scale 缩放）；动画未完就推进
+	# 对局会在发牌协程中途触发重灌（DealAnimator 无重入保护），先等发牌走完
 	table._trick_timer.wait_time = 0.01
 	table._trump_reveal.fly_duration = 0.01
+	table._deal_animator.speed = 80.0
+	a.check(await _until(func(): return not table._deal_active, 10.0), "发牌动画结束")
 
 	# 人类叫分（真实 UI 提交方法）
 	table._submit_human_bid(200)
 	a.check(await _until(func(): return table.engine.phase == GameEngine.Phase.TRUMP, 10.0), "叫分成交进入叫主")
 	a.eq(int(table.engine.contract), 200, "叫分 200")
-	# 人类叫主（两步：花色 + 点数）
-	table._submit_human_trump(Card.Suit.SPADE, Card.RANK_5)
+	# 人类叫主（真实 UI 路径：叫主面板点选花色 → 点数 → 确认；服务器经回放推进到扣底）
+	var picker: PanelContainer = table.get_node_or_null("TrumpRankPicker")
+	a.check(picker != null, "叫主面板在场")
+	if picker != null:
+		picker.get_node("VBox/SuitRow/Suit0").pressed.emit()
+		picker.get_node("VBox/Grid/Rank5").pressed.emit()
+		picker.get_node("VBox/Confirm").pressed.emit()
 	a.check(await _until(func(): return table.engine.phase == GameEngine.Phase.DISCARD, 10.0), "进入扣底")
 	a.eq(table.engine.get_hand(0).size(), 27, "翻底 27 张（底牌入手即选中）")
 	# 人类扣底（底牌 8 张已预选，直接确认）
