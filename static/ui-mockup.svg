@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="2880" viewBox="0 0 1280 2880" font-family="'Segoe UI','Microsoft YaHei',sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="3700" viewBox="0 0 1280 3700" font-family="'Segoe UI','Microsoft YaHei',sans-serif">
   <!-- ═══ 底图：牌桌背景 ═══ -->
   <rect width="1280" height="720" fill="#0b2218"/>
   <rect y="720" width="1280" height="1440" fill="#0b1522"/>
@@ -83,7 +83,7 @@
 
   <!-- 中央空旷区标注 -->
   <text x="536" y="230" font-size="12" fill="#5a7a68" text-anchor="middle">中央空旷区（y136~432）</text>
-  <text x="536" y="248" font-size="12" fill="#5a7a68" text-anchor="middle">居中展示层（叫主点数面板 / 牌堆弹层 / 翻底底牌面板 / 结算面板）：点锚主牌桌十字中心 + grow BOTH</text>
+  <text x="536" y="248" font-size="12" fill="#5a7a68" text-anchor="middle">居中展示层（叫主面板（详见底部画板）/ 牌堆弹层 / 翻底底牌面板 / 结算面板）：点锚主牌桌十字中心 + grow BOTH</text>
   <text x="536" y="266" font-size="12" fill="#8fd0a8" text-anchor="middle">发牌动画（DealAnimator，开局/下一局；快照恢复不播）：中央牌叠 → 逐拍一张（约 0.2s/张，无飞牌：手牌在汇聚槽现身，各家面板张数同步逐拍 +1）→ 收拢 → 展开成牌序（同长平移、途中遮盖按排序后；AI 表态与叫分气泡挂起至排序完成）</text>
 
   <!-- ═══ 你的出牌（手牌正上方 y384~461；重叠步距与手牌同款，2026-11-19） ═══ -->
@@ -374,5 +374,89 @@
   <rect x="1088" y="2580" width="160" height="40" rx="6" fill="#1c3a2a" stroke="#3a5c48"/>
   <text x="1168" y="2606" font-size="14" fill="#d8e5dd" text-anchor="middle">返回主菜单</text>
   <text x="1074" y="2648" font-size="11" fill="#9a824a" text-anchor="middle">点窗外 / ✕ 关闭（居中弹层，粗稿示意在右）</text>
+  <!-- ══════════════════════════════════════════════════════════════ -->
+  <!-- ═══ 叫主面板 TrumpRankPicker（2026-12-30 定稿）：主花色 + 常主点数同屏点选 + 确认键 -->
+  <!--       用户定夺「防止误选花色或点数」：点选只高亮（金色边框），两项齐备【确认叫主】才可用，确认才提交 -->
+  <rect y="2880" width="1280" height="820" fill="#0b2218"/>
+  <line x1="0" y1="2880" x2="1280" y2="2880" stroke="#e8b84a" stroke-width="1.5" opacity="0.5"/>
+  <text x="16" y="2904" font-size="13" fill="#e8b84a">叫主面板（出牌庄家看底牌前叫主）：桌面 1:1 与手机分支各一，数值为实测；选中项金框 = UiStyle.SELECTED_COLOR（与手牌选中同色）</text>
+  <rect x="60" y="2940" width="506" height="288" rx="10" fill="#213d2b"/>
+  <text x="313.0" y="2971" font-size="18" fill="#ffe666" text-anchor="middle">请选择主花色与常主点数 R</text>
+  <rect x="71.0" y="2984" width="116.5" height="58" rx="5" fill="#2a2a2a"/>
+  <text x="129.2" y="3020.9" font-size="22" fill="#dfe0e2" text-anchor="middle">♠</text>
+  <rect x="193.5" y="2984" width="116.5" height="58" rx="5" fill="#2a2a2a" stroke="#ffd94d" stroke-width="2"/>
+  <text x="251.8" y="3020.9" font-size="22" fill="#f56666" text-anchor="middle">♥</text>
+  <rect x="316.0" y="2984" width="116.5" height="58" rx="5" fill="#2a2a2a"/>
+  <text x="374.2" y="3020.9" font-size="22" fill="#dfe0e2" text-anchor="middle">♣</text>
+  <rect x="438.5" y="2984" width="116.5" height="58" rx="5" fill="#2a2a2a"/>
+  <text x="496.8" y="3020.9" font-size="22" fill="#f56666" text-anchor="middle">♦</text>
+  <rect x="71" y="3048" width="92" height="54" rx="5" fill="#2a2a2a"/>
+  <text x="117.0" y="3082.2" font-size="20" fill="#dfe0e2" text-anchor="middle">5</text>
+  <rect x="169" y="3048" width="92" height="54" rx="5" fill="#2a2a2a"/>
+  <text x="215.0" y="3082.2" font-size="20" fill="#dfe0e2" text-anchor="middle">7</text>
+  <rect x="267" y="3048" width="92" height="54" rx="5" fill="#2a2a2a"/>
+  <text x="313.0" y="3082.2" font-size="20" fill="#dfe0e2" text-anchor="middle">8</text>
+  <rect x="365" y="3048" width="92" height="54" rx="5" fill="#2a2a2a" stroke="#ffd94d" stroke-width="2"/>
+  <text x="411.0" y="3082.2" font-size="20" fill="#dfe0e2" text-anchor="middle">9</text>
+  <rect x="463" y="3048" width="92" height="54" rx="5" fill="#2a2a2a"/>
+  <text x="509.0" y="3082.2" font-size="20" fill="#dfe0e2" text-anchor="middle">10</text>
+  <rect x="71" y="3108" width="92" height="54" rx="5" fill="#2a2a2a"/>
+  <text x="117.0" y="3142.2" font-size="20" fill="#dfe0e2" text-anchor="middle">J</text>
+  <rect x="169" y="3108" width="92" height="54" rx="5" fill="#2a2a2a"/>
+  <text x="215.0" y="3142.2" font-size="20" fill="#dfe0e2" text-anchor="middle">Q</text>
+  <rect x="267" y="3108" width="92" height="54" rx="5" fill="#2a2a2a"/>
+  <text x="313.0" y="3142.2" font-size="20" fill="#dfe0e2" text-anchor="middle">K</text>
+  <rect x="365" y="3108" width="92" height="54" rx="5" fill="#2a2a2a"/>
+  <text x="411.0" y="3142.2" font-size="20" fill="#dfe0e2" text-anchor="middle">A</text>
+  <rect x="463" y="3108" width="92" height="54" rx="5" fill="#2a2a2a"/>
+  <text x="509.0" y="3142.2" font-size="20" fill="#dfe0e2" text-anchor="middle">2</text>
+  <rect x="233.0" y="3168" width="160" height="48" rx="5" fill="#2a2a2a"/>
+  <text x="313.0" y="3198.5" font-size="18" fill="#ffe666" text-anchor="middle">确认叫主</text>
+  <text x="640" y="2964" font-size="13" fill="#9ab5a5">桌面版：面板 506×288，点锚主牌桌十字中心 + grow BOTH → 实测 y 150~438</text>
+  <text x="640" y="2984" font-size="13" fill="#9ab5a5">（丙面板底缘 144 / 底部队列顶 490，两侧各留 ≥6px；x 283~789 不碰丁乙面板）</text>
+  <text x="640" y="3004" font-size="13" fill="#9ab5a5">标题 18 金字 → 花色行 4 钮等分整行（92×58 / 字号 22，♥♦ 红字）</text>
+  <text x="640" y="3024" font-size="13" fill="#9ab5a5">→ 点数网格每行 5（92×54 / 字号 20；5 7 8 9 10 / J Q K A 2）</text>
+  <text x="640" y="3044" font-size="13" fill="#9ab5a5">→ 【确认叫主】160×48 字号 18；间距 6 / 面板留空 11</text>
+  <text x="640" y="3064" font-size="13" fill="#9ab5a5">选中金框线宽 2 画在留空带内（留空 = 半字号 + 线宽，按钮尺寸不随选中变化）</text>
+  <text x="640" y="3084" font-size="13" fill="#9ab5a5">未选齐：确认键禁用（灰字）；两项齐备：金字可点，点确认才提交 花色 + R</text>
+  <rect x="60" y="3300" width="746" height="335" rx="10" fill="#213d2b"/>
+  <text x="433.0" y="3332" font-size="18" fill="#ffe666" text-anchor="middle">请选择主花色与常主点数 R</text>
+  <rect x="72.0" y="3347" width="174.5" height="63" rx="5" fill="#2a2a2a"/>
+  <text x="159.2" y="3387.1" font-size="24" fill="#dfe0e2" text-anchor="middle">♠</text>
+  <rect x="254.5" y="3347" width="174.5" height="63" rx="5" fill="#2a2a2a" stroke="#ffd94d" stroke-width="2"/>
+  <text x="341.8" y="3387.1" font-size="24" fill="#f56666" text-anchor="middle">♥</text>
+  <rect x="437.0" y="3347" width="174.5" height="63" rx="5" fill="#2a2a2a"/>
+  <text x="524.2" y="3387.1" font-size="24" fill="#dfe0e2" text-anchor="middle">♣</text>
+  <rect x="619.5" y="3347" width="174.5" height="63" rx="5" fill="#2a2a2a"/>
+  <text x="706.8" y="3387.1" font-size="24" fill="#f56666" text-anchor="middle">♦</text>
+  <rect x="72" y="3418" width="138" height="63" rx="5" fill="#2a2a2a"/>
+  <text x="141.0" y="3458.1" font-size="24" fill="#dfe0e2" text-anchor="middle">5</text>
+  <rect x="218" y="3418" width="138" height="63" rx="5" fill="#2a2a2a"/>
+  <text x="287.0" y="3458.1" font-size="24" fill="#dfe0e2" text-anchor="middle">7</text>
+  <rect x="364" y="3418" width="138" height="63" rx="5" fill="#2a2a2a"/>
+  <text x="433.0" y="3458.1" font-size="24" fill="#dfe0e2" text-anchor="middle">8</text>
+  <rect x="510" y="3418" width="138" height="63" rx="5" fill="#2a2a2a" stroke="#ffd94d" stroke-width="2"/>
+  <text x="579.0" y="3458.1" font-size="24" fill="#dfe0e2" text-anchor="middle">9</text>
+  <rect x="656" y="3418" width="138" height="63" rx="5" fill="#2a2a2a"/>
+  <text x="725.0" y="3458.1" font-size="24" fill="#dfe0e2" text-anchor="middle">10</text>
+  <rect x="72" y="3489" width="138" height="63" rx="5" fill="#2a2a2a"/>
+  <text x="141.0" y="3529.1" font-size="24" fill="#dfe0e2" text-anchor="middle">J</text>
+  <rect x="218" y="3489" width="138" height="63" rx="5" fill="#2a2a2a"/>
+  <text x="287.0" y="3529.1" font-size="24" fill="#dfe0e2" text-anchor="middle">Q</text>
+  <rect x="364" y="3489" width="138" height="63" rx="5" fill="#2a2a2a"/>
+  <text x="433.0" y="3529.1" font-size="24" fill="#dfe0e2" text-anchor="middle">K</text>
+  <rect x="510" y="3489" width="138" height="63" rx="5" fill="#2a2a2a"/>
+  <text x="579.0" y="3529.1" font-size="24" fill="#dfe0e2" text-anchor="middle">A</text>
+  <rect x="656" y="3489" width="138" height="63" rx="5" fill="#2a2a2a"/>
+  <text x="725.0" y="3529.1" font-size="24" fill="#dfe0e2" text-anchor="middle">2</text>
+  <rect x="313.0" y="3560" width="240" height="63" rx="5" fill="#2a2a2a"/>
+  <text x="433.0" y="3600.1" font-size="24" fill="#ffe666" text-anchor="middle">确认叫主</text>
+  <text x="830" y="3324" font-size="13" fill="#9ab5a5">手机分支（≈1.2×，非严格 1.5×）：面板 746×335，</text>
+  <text x="830" y="3344" font-size="13" fill="#9ab5a5">字号 24 / 钮高 63 / 间距 8 / 留空 12（MobileLayout.TRUMP_*）</text>
+  <text x="830" y="3364" font-size="13" fill="#9ab5a5">居中锚 MobileLayout.TRUMP_PANEL_CENTER (0.5, 0.535)：</text>
+  <text x="830" y="3384" font-size="13" fill="#9ab5a5">取中央空白带中点 385——丙面板实占 y 104~204（锚为左上角），</text>
+  <text x="830" y="3404" font-size="13" fill="#9ab5a5">手牌牌顶 566 → 空白带 204~566（高 362）</text>
+  <text x="830" y="3424" font-size="13" fill="#9ab5a5">屏幕正中 360 为锚会顶进丙面板 ~40px；空白带锚上下各留 ~13px</text>
+  <text x="830" y="3444" font-size="13" fill="#9ab5a5">面板底部盖住提示行（文案居中、整段落在面板横向范围内，</text>
+  <text x="830" y="3464" font-size="13" fill="#9ab5a5">引导由面板标题承担）</text>
 </svg>
-

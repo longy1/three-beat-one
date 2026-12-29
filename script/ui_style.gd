@@ -18,6 +18,9 @@ const SCREEN_CENTER := Vector2(0.5, 0.5)
 ## MobileLayout 派生值与各组件分支放大统一引用
 const BUTTON_SCALE := 1.5
 
+## 选中态高亮金（单一事实源）：手牌选中金框与叫主面板选项金框同色
+const SELECTED_COLOR := Color(1.0, 0.85, 0.3)
+
 
 ## 分支感知按钮尺寸：移动分支把基准 min size / 字号放大 BUTTON_SCALE，桌面不动。
 ## 须在 UiStyle.pad_button 之前调用（留空按最终字号计算）；共享组件（点数面板/

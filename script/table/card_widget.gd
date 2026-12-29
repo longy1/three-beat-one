@@ -9,7 +9,7 @@ extends Control
 const RED_COLOR := Color(0.78, 0.15, 0.15)
 const BLACK_COLOR := Color(0.15, 0.15, 0.2)
 const BACK_COLOR := Color(0.15, 0.24, 0.46)
-const SELECTED_COLOR := Color(1.0, 0.85, 0.3)
+const SELECTED_COLOR := UiStyle.SELECTED_COLOR
 ## 显示尺寸档（外框几何口径，渲染不分档）：NORMAL=手牌/出牌区≤2 张/揭主飞牌，
 ## MEDIUM=出牌区 3+ 张（拖拉机不遮挡姓名版），SMALL=历史面板/牌堆弹层/信息栏/底牌展示，
 ## BAR=手机版顶栏主牌位。小于 NORMAL 的档由内容层等比缩放呈现。

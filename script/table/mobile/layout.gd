@@ -40,9 +40,20 @@ const BUBBLE_ANCHORS := {
 ## ——225×78 / 字号 28
 const BUTTON_MIN := Vector2(150, 52) * UiStyle.BUTTON_SCALE
 const BUTTON_FONT := 28
-## 叫主点数按钮（TrumpRankPicker 桌面 92×48/字号 20）：同款 1.5×——138×72 / 字号 30
-const RANK_BUTTON_MIN := Vector2(92, 48) * UiStyle.BUTTON_SCALE
-const RANK_BUTTON_FONT := 30
+## 叫主面板 TrumpRankPicker（桌面基准：标题 18 / 花色 92×58 字号 22 / 点数 92×48 字号 20 /
+## 确认 160×48 字号 18 / 间距 6）：手机取 ≈1.2×（**非严格 1.5×**）——面板须落在中央空白带
+## （丙面板底缘 204 ~ 手牌牌顶 566，高 362）内，严格 1.5× 会上下顶出压住丙面板与手牌角标
+const TRUMP_TITLE_FONT := 18
+const TRUMP_SUIT_MIN := Vector2(138, 63)
+const TRUMP_SUIT_FONT := 24
+const TRUMP_RANK_MIN := Vector2(138, 63)
+const TRUMP_RANK_FONT := 24
+const TRUMP_CONFIRM_MIN := Vector2(240, 63)
+const TRUMP_CONFIRM_FONT := 24
+const TRUMP_SEPARATION := 8
+## 叫主面板居中锚：取中央空白带中心（丙底缘 204 与手牌牌顶 566 的中点 ≈385）而非屏幕
+## 正中 360——面板高 ≈338，屏幕正中锚会顶进丙面板底缘
+const TRUMP_PANEL_CENTER := Vector2(0.5, 0.535)
 ## 手机顶栏（当局信息 bar）
 const BAR_HEIGHT := 56.0
 

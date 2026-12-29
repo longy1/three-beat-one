@@ -2,9 +2,9 @@ extends UiTestBase
 ## UI 遮挡冲突回归套件（桌面 + 手机全量矩阵；**任何 UI 调整必跑**——run_affected.sh
 ## 已把表现层文件映射到本套件，作为规范维护）。三层检查：
 ## 1. z 阶梯锁定：全桌绘制层级逐元素断言（game_table.gd「层级约定」注释 = 单一
-##    事实源），同 z 元素加锁树序（中央牌堆 < 叫主点数面板）；
+##    事实源），同 z 元素加锁树序（中央牌堆 < 叫主面板）；
 ## 2. 同屏相对遮挡：按对局阶段断言「谁必须盖住谁」（z 或树序）与「谁不许相交」
-##    （矩形空间冲突），桌面/手机双口径各跑完整阶段链（发牌→拍卖→点数面板→
+##    （矩形空间冲突），桌面/手机双口径各跑完整阶段链（发牌→拍卖→叫主面板→
 ##    揭主同屏→扣底稳定→出牌→结算）；
 ## 3. 输入遮挡扫描：人类待操作的每类时刻，扫描可见的全屏 STOP 滤镜控件（遮罩
 ##    残留类 bug 的通用形态），并对关键可点控件做命中测试（顶命中 = 目标控件）。
@@ -208,37 +208,45 @@ func _run_matrix(test, table, mobile: bool) -> void:
 	test.check(_fullscreen_stops(table).is_empty(),
 		"P2 人类待叫分：无全屏 STOP 遮挡")
 
-	# P3 人类 135 成庄（四连提交同帧完成，AI 计时器来不及插队）→ 点数面板
-	# （牌堆在场）：同 z=0 凭树序压住牌堆——按钮命中不被牌堆吃掉
+	# P3 人类 135 成庄（四连提交同帧完成，AI 计时器来不及插队）→ 叫主面板（花色 + 点数
+	# 同屏 + 确认键；牌堆在场）：同 z=0 凭树序压住牌堆——按钮命中不被牌堆吃掉；
+	# 面板须落在中央空白带内（不压座位面板、不压手牌牌面：选花色/点数要看手牌）
 	eng.submit_bid(0, 135)
 	eng.submit_bid(1, GameEngine.BID_PASS)
 	eng.submit_bid(2, GameEngine.BID_PASS)
 	eng.submit_bid(3, GameEngine.BID_PASS)
 	await tree_pause()
 	test.eq(eng.banker_seat, 0, "P3 人类 135 成庄（散落 AI 叫分未串场）")
-	table._pending_trump_suit = Card.Suit.SPADE
-	table._pick_trump_suit(Card.Suit.SPADE)
-	await tree_pause()
 	var picker: PanelContainer = table.get_node_or_null("TrumpRankPicker")
-	test.check(picker != null and picker.visible, "P3 点数选择面板显示")
-	if picker != null and picker.visible and deck != null:
-		test.check(deck.get_index() < picker.get_index(),
-			"P3 牌堆树序低于点数面板（同 z=0 靠树序，层级抬高会遮按钮——用户报告回归锁）")
-		var grid: GridContainer = picker.get_node("VBox/Grid")
-		var btn: Button = null
-		for c in grid.get_children():
-			if c is Button and not c.is_queued_for_deletion():
-				btn = c
-				break
-		if btn != null:
-			test.check(_topmost_at(table, btn.get_global_rect().get_center()) == btn,
-				"P3 点数按钮顶命中 = 按钮自身")
+	test.check(picker != null and picker.visible, "P3 叫主面板显示")
+	if picker != null and picker.visible:
+		if deck != null:
+			test.check(deck.get_index() < picker.get_index(),
+				"P3 牌堆树序低于叫主面板（同 z=0 靠树序，层级抬高会遮按钮——用户报告回归锁）")
+		for path in ["VBox/SuitRow/Suit1", "VBox/Grid/Rank10", "VBox/Confirm"]:
+			var btn: Button = picker.get_node_or_null(path)
+			if btn != null:
+				test.check(_topmost_at(table, btn.get_global_rect().get_center()) == btn,
+					"P3 %s 顶命中 = 按钮自身" % path)
+		var picker_rect: Rect2 = picker.get_global_rect()
+		for seat in table.seat_panels:
+			var sp: Control = table.seat_panels[seat]
+			test.check(not picker_rect.intersects(sp.get_global_rect()),
+				"P3 叫主面板不压座位面板 %d（空间冲突锁）" % seat)
+		var hand: Control = table.hand_area
+		var cards_top: float = hand.get_global_rect().position.y + hand.hand_base_y
+		test.check(picker_rect.end.y <= cards_top, "P3 叫主面板不压手牌牌面（空间冲突锁）")
+		# 面板横向不越出主牌桌区域（桌面 = 右侧信息栏左缘 0.828 / 手机 = 全屏）
+		var right_limit: float = table.size.x * (1.0 if mobile else 0.828)
+		test.check(picker_rect.position.x >= 0.0 and picker_rect.end.x <= right_limit,
+			"P3 叫主面板横向在主牌桌区域内")
+		test.check(_fullscreen_stops(table).is_empty(),
+			"P3 人类叫主：无全屏 STOP 遮挡")
 
 	# P4 揭主同屏（最密时刻：揭主飞牌 + 皇冠 + 底牌浮层 + 底牌动画牌 + 余牌堆淡出）
 	table._trump_reveal.fly_duration = 1.2  # 拉长飞行观察同屏
 	table._deal_animator.speed = 2.0  # 底牌整组渐入 0.15s 仍可取样
-	table._pending_trump_suit = Card.Suit.SPADE
-	table._submit_human_trump(Card.RANK_9)
+	table._submit_human_trump(Card.Suit.SPADE, Card.RANK_9)
 	await tree.process_frame
 	await tree.process_frame
 	test.check(table._trump_reveal.active and table._trump_reveal._card_widget != null

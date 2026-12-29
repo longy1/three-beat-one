@@ -29,8 +29,7 @@ func test_flow_human_banker(test) -> void:
 	test.eq(eng.banker_seat, 0, "人类 200 坐庄")
 	test.eq(eng.contract, 200, "叫分 200")
 	# 叫主（真实 UI 两步：花色 → R）
-	table._pending_trump_suit = Card.Suit.HEART
-	table._submit_human_trump(Card.RANK_5)
+	table._submit_human_trump(Card.Suit.HEART, Card.RANK_5)
 	test.eq(eng.phase, Phase.DISCARD, "进入扣底阶段")
 	var bar: HBoxContainer = table.get_node("BottomArea/ActionBar")
 	var has_confirm := false

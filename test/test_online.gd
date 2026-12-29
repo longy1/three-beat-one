@@ -771,8 +771,7 @@ func test_ui_online_table(a) -> void:
 	a.check(await _until(func(): return table.engine.phase == GameEngine.Phase.TRUMP, 10.0), "叫分成交进入叫主")
 	a.eq(int(table.engine.contract), 200, "叫分 200")
 	# 人类叫主（两步：花色 + 点数）
-	table._pending_trump_suit = Card.Suit.SPADE
-	table._submit_human_trump(Card.RANK_5)
+	table._submit_human_trump(Card.Suit.SPADE, Card.RANK_5)
 	a.check(await _until(func(): return table.engine.phase == GameEngine.Phase.DISCARD, 10.0), "进入扣底")
 	a.eq(table.engine.get_hand(0).size(), 27, "翻底 27 张（底牌入手即选中）")
 	# 人类扣底（底牌 8 张已预选，直接确认）

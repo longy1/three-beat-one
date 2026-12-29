@@ -9,6 +9,40 @@
 > - **查阅方式**：按日期分节（`## YYYY-MM-DD`），先 grep 关键词或日期定位行号，再按行段阅读，勿整篇读入。
 > - 条目按日期倒序，新条目置顶；每条注明涉及的文件。
 
+## 2026-12-30
+
+- **叫主面板合并：花色与点数同屏点选 + 确认键（用户定夺「这样可以防止误选花色或点数」）**
+  （`script/table/trump_rank_picker.gd`、`script/table/game_table.gd`、`script/table/mobile/layout.gd`、
+  `script/ui_style.gd`、`script/table/card_widget.gd`、`test/test_ui.gd`、`test/test_ui_occlusion.gd`、
+  `test/test_flow.gd`、`test/test_online.gd`、`doc/coding.md`、`doc/决策记录.md`、`static/ui-mockup.svg`、
+  `AGENTS.md`、`README.md`；定夺见 [决3]）：
+  - **面板**：`TrumpRankPicker` 重做——上行 4 花色符号（♠→♥→♣→♦，♥♦ 红字 `SUIT_RED` = 卡面红提亮适配
+    深色钮底；四钮 `EXPAND_FILL` 等分整行、与点数网格同宽）→ 10 点数每行 5（5 7 8 9 10 / J Q K A 2）→
+    底部【确认叫主】。点选只高亮、两项齐备确认键才可用（就绪 = 金字）、点确认才发
+    `trump_confirmed(suit, rank)`
+  - **金框实现**：主题原样式四态（normal/hover/pressed/disabled）建钮时各留一份基样式（`_base_styles`，
+    覆写前留存），选中时在副本上 `set_border_width_all(2)` + `UiStyle.SELECTED_COLOR`；**线宽常驻在留空带内**
+    （留空 = 半字号 + 线宽），选中只换边框可见性 → 按钮尺寸不随选中变化、布局不跳。按钮一律 `FOCUS_NONE`
+    （焦点框会与金框叠画）。悬停/按下态同样带金框，选中标识不丢
+  - **控制器**：删 `_pending_trump_suit` / `_pick_trump_suit`（半成品选择不再落控制器），`_show_trump_picker`
+    直接弹面板，`_submit_human_trump(suit, rank)` 一步提交；叫主期底部操作条无按钮
+  - **手机分支**：`MobileLayout.TRUMP_*` 取 ≈1.2×（字号 24 / 钮高 63 / 间距 8）而非 1.5×，并另设居中锚
+    `TRUMP_PANEL_CENTER`(0.5, 0.535)。**几何事实（旧注释有误）**：手机丙面板锚 (0.4297, 0.144) 是左上角 →
+    面板占 y 104~204（不是 54~154），中央空白带实为 204~566（高 362）；≈335 高的面板以屏幕正中 360 为锚
+    顶进丙面板 ~40px，以空白带中点 385 为锚上下各留 ~13px。面板底部盖住提示行（文案居中、整段落在面板
+    横向范围内，引导由面板标题承担）
+  - **选中金单一出处**：新增 `UiStyle.SELECTED_COLOR`，`CardWidget.SELECTED_COLOR` 改为其别名（手牌选中与
+    叫主金框同色）
+  - **用例**（210→211）：`test_trump_rank_picker_shows_all_ranks` 改锁 4 花色一行 + 每行 5 + 10 点数（牌堆
+    树序锁保留）；新增 `test_trump_picker_confirm_gates_submit`（点花色/点数均不提交、未选齐确认键禁用、
+    金框唯一且改选迁移、提交 = 面板当前选中）；遮挡矩阵 P3 改为叫主面板三类按钮顶命中 + **空间冲突锁**
+    （不压座位面板 / 不压手牌牌面 / 横向在主牌桌区域内，桌面手机双口径）
+  - 视觉验收：窗口模式截图（`build/anim_capture/trump_picker_{desktop,mobile}_{idle,selected}.png`，脚本
+    放仓库外不入库）；字体子集重跑后字节一致（新文案均在 GB2312 内），字体无变更
+  - 踩坑：① 截图脚本把 `_ai_delay_scale` 设为 0 会让 `_ai_timer.wait_time = 0`（Timer 报错且 timeout
+    永不触发 → AI 卡死、拍卖被别家成庄），须用非零小值（UI 用例口径 0.014）；② 首轮按布局注释估的
+    「手机中央空白 y 56~444」定尺寸，遮挡矩阵的空间冲突锁直接抓红——几何以探针实测为准
+
 ## 2026-12-23
 
 - **叫分收尾：换校准表（600 局/格 + 单调拟合）+ 放手签抽接受对手加叫证据（用户授权「按照你认为

@@ -11,6 +11,7 @@ extends UiTestBase
 ## - 出牌历史面板：十字摆位一轮四家出牌、翻轮次四按钮
 ##   边界禁用、×/点击窗口外关闭、打开期间轮次增长就地收敛
 ## - 底牌浮层不遮挡弹层：底牌 z=1 只比桌面高一层，历史/牌堆弹层 z=10
+## - 叫主防误选：花色与点数同屏点选不提交、齐备后确认键才可用、金框选中唯一
 
 
 ## AI 代打：走完当前阶段的全部引擎交互（不模拟鼠标）
@@ -53,8 +54,7 @@ func test_discard_button_survives_trump_submit(test) -> void:
 		eng.submit_bid(s, GameEngine.BID_PASS)
 	eng.submit_bid(0, GameEngine.BID_PASS)  # 人类 130 坐庄
 	test.eq(eng.phase, Phase.TRUMP, "进入叫主阶段")
-	table._pending_trump_suit = Card.Suit.SPADE
-	table._submit_human_trump(Card.RANK_9)  # 真实 UI 提交路径
+	table._submit_human_trump(Card.Suit.SPADE, Card.RANK_9)  # 真实 UI 提交路径
 	await tree_pause()
 	var bar: HBoxContainer = table.get_node("BottomArea/ActionBar")
 	var found := false
@@ -146,8 +146,7 @@ func test_discard_submit_leads_to_play_ui(test) -> void:
 	for s in [1, 2, 3]:
 		eng.submit_bid(s, GameEngine.BID_PASS)
 	eng.submit_bid(0, GameEngine.BID_PASS)
-	table._pending_trump_suit = Card.Suit.SPADE
-	table._submit_human_trump(Card.RANK_9)
+	table._submit_human_trump(Card.Suit.SPADE, Card.RANK_9)
 	table.hand_area.selected.clear()
 	var hand: Array = eng.hands[0]
 	for i in range(8):
@@ -165,7 +164,8 @@ func test_discard_submit_leads_to_play_ui(test) -> void:
 	await _release_table(table)
 
 
-## 回归：叫主点数选择以居中多排面板完整展示 12 个按钮（单行曾溢出屏幕丢 5/2）
+## 回归：叫主面板以居中弹层完整展示——4 花色符号一行 + 10 个点数按钮每行 5 个
+## （单行曾溢出屏幕丢 5/2）+ 确认键；面板随 trump_required 处理器直接弹出
 func test_trump_rank_picker_shows_all_ranks(test) -> void:
 	var table = await _spawn_table()
 	var eng: GameEngine = table.engine
@@ -173,30 +173,87 @@ func test_trump_rank_picker_shows_all_ranks(test) -> void:
 	for s in [1, 2, 3]:
 		eng.submit_bid(s, GameEngine.BID_PASS)
 	eng.submit_bid(0, GameEngine.BID_PASS)
-	table._pick_trump_suit(Card.Suit.SPADE)  # 选花色（真实路径）→ 弹出点数面板
 	var panel: PanelContainer = table.get_node_or_null("TrumpRankPicker")
-	test.check(panel != null and panel.visible, "点数选择面板显示")
+	test.check(panel != null and panel.visible, "叫主面板显示")
 	if panel != null and panel.visible:
 		var grid: GridContainer = panel.get_node("VBox/Grid")
 		var btn_count := 0
 		for c in grid.get_children():
 			if c is Button and not c.is_queued_for_deletion():
 				btn_count += 1
+		test.eq(grid.columns, 5, "点数按钮每行 5 个")
 		test.eq(btn_count, 10, "10 个点数按钮完整展示（5~2，R 不可为王）")
+		var suit_row: HBoxContainer = panel.get_node("VBox/SuitRow")
+		var suit_texts: Array = []
+		for c in suit_row.get_children():
+			if c is Button:
+				suit_texts.append(c.text)
+		test.eq(suit_texts, ["♠", "♥", "♣", "♦"], "4 个花色符号一行（按 ♠→♥→♣→♦）")
 		# 中央牌堆（发完保留的底牌 8 张厚度）z 默认 0、凭树序只比桌面高一层：
 		# 必须先于面板加入树——层级抬高会遮住叫主按钮（用户报告回归锁）
 		var deck: Control = table._deal_animator._deck_stack
 		test.check(deck != null and deck.z_index == 0 and deck.get_index() < panel.get_index(),
-			"中央牌堆树序低于叫主点数面板（只比桌面高一层）")
+			"中央牌堆树序低于叫主面板（只比桌面高一层）")
 		# 底层牌心锚定主牌桌十字中心（用户定夺锚底不锚顶：发完的底牌薄摞停在中央）
 		if deck != null:
 			var anchor: Vector2 = UiStyle.table_center(table) * table.size
 			test.check((deck.position + deck.bottom_center()).distance_to(anchor) < 0.5,
 				"牌堆底层牌心钉在主牌桌十字中心")
-	table._submit_human_trump(Card.RANK_9)
+	table._submit_human_trump(Card.Suit.SPADE, Card.RANK_9)
 	await tree_pause()
 	test.eq(eng.phase, Phase.DISCARD, "选择后进入扣底")
 	test.check(table._trump_picker == null, "选择后面板关闭")
+	await _release_table(table)
+
+
+## 按钮普通态边框线宽（叫主面板选中金框 = TrumpRankPicker.SELECT_BORDER，未选 = 0）
+func _border_width(b: Button) -> int:
+	var sb := b.get_theme_stylebox("normal") as StyleBoxFlat
+	return sb.border_width_top if sb != null else -1
+
+
+## 回归（用户需求：防止误选花色或点数）：叫主面板点选不提交、花色与点数齐备确认键
+## 才可用、点确认才提交；选中项金框唯一（改选即迁移），提交的即面板当前选中
+func test_trump_picker_confirm_gates_submit(test) -> void:
+	var table = await _spawn_table()
+	var eng: GameEngine = table.engine
+	_deal(eng, 0)
+	for s in [1, 2, 3]:
+		eng.submit_bid(s, GameEngine.BID_PASS)
+	eng.submit_bid(0, GameEngine.BID_PASS)
+	var panel: PanelContainer = table.get_node_or_null("TrumpRankPicker")
+	var spade: Button = panel.get_node("VBox/SuitRow/Suit0")
+	var heart: Button = panel.get_node("VBox/SuitRow/Suit1")
+	var nine: Button = panel.get_node("VBox/Grid/Rank9")
+	var confirm: Button = panel.get_node("VBox/Confirm")
+	test.check(confirm.disabled, "未选时确认键禁用")
+	test.eq(_border_width(spade), 0, "未选时无金框")
+	var live_buttons := 0
+	for c in table.action_bar.get_children():
+		if c is Button and not c.is_queued_for_deletion():
+			live_buttons += 1
+	test.eq(live_buttons, 0, "底部操作条无花色按钮（花色/点数只在面板内点选）")
+	spade.pressed.emit()
+	await tree_pause()
+	test.eq(eng.phase, Phase.TRUMP, "点花色不提交（仍在叫主阶段）")
+	test.eq(_border_width(spade), 2, "选中花色金色边框")
+	test.check(confirm.disabled, "只选花色确认键仍禁用")
+	nine.pressed.emit()
+	await tree_pause()
+	test.eq(eng.phase, Phase.TRUMP, "点选点数不提交")
+	test.eq(_border_width(nine), 2, "选中点数金色边框")
+	test.check(not confirm.disabled, "花色与点数齐备确认键可用")
+	heart.pressed.emit()
+	test.eq(_border_width(heart), 2, "改选后新花色金框")
+	test.eq(_border_width(spade), 0, "改选后原花色金框撤除")
+	var sb := heart.get_theme_stylebox("normal") as StyleBoxFlat
+	test.check(sb.border_color == UiStyle.SELECTED_COLOR, "金框色 = 选中态高亮金")
+	confirm.pressed.emit()
+	await tree_pause()
+	test.eq(eng.phase, Phase.DISCARD, "确认后进入扣底")
+	test.eq(eng.trump.suit, Card.Suit.HEART, "提交的花色 = 面板当前选中")
+	test.eq(eng.trump.rank, Card.RANK_9, "提交的点数 = 面板当前选中")
+	test.check(table._trump_picker == null, "确认后面板关闭")
 	await _release_table(table)
 
 
@@ -278,8 +335,7 @@ func test_kitty_preselected_after_flip(test) -> void:
 	for s in [1, 2, 3]:
 		eng.submit_bid(s, GameEngine.BID_PASS)
 	eng.submit_bid(0, GameEngine.BID_PASS)  # 人类 130 坐庄
-	table._pending_trump_suit = Card.Suit.SPADE
-	table._submit_human_trump(Card.RANK_9)  # 真实 UI 提交路径 → discard_required 处理器
+	table._submit_human_trump(Card.Suit.SPADE, Card.RANK_9)  # 真实 UI 提交路径 → discard_required 处理器
 	await tree_pause()
 	test.eq(eng.phase, Phase.DISCARD, "进入扣底阶段")
 	test.check(table._deal_animator._deck_stack == null,
@@ -311,8 +367,7 @@ func test_bottom_cards_z_order_below_popups(test) -> void:
 	for s in [1, 2, 3]:
 		eng.submit_bid(s, GameEngine.BID_PASS)
 	eng.submit_bid(0, GameEngine.BID_PASS)  # 人类 130 坐庄
-	table._pending_trump_suit = Card.Suit.SPADE
-	table._submit_human_trump(Card.RANK_9)  # 真实 UI 提交路径 → 扣底阶段 + 底牌展示
+	table._submit_human_trump(Card.Suit.SPADE, Card.RANK_9)  # 真实 UI 提交路径 → 扣底阶段 + 底牌展示
 	await tree_pause()
 	test.eq(eng.phase, Phase.DISCARD, "进入扣底阶段")
 	var bottom = table.trick_area.get_node_or_null("BottomCards")
@@ -819,8 +874,7 @@ func test_two_finger_tap_plays_selection(test) -> void:
 	for s in [1, 2, 3]:
 		eng.submit_bid(s, GameEngine.BID_PASS)
 	eng.submit_bid(0, GameEngine.BID_PASS)
-	table._pending_trump_suit = Card.Suit.SPADE
-	table._submit_human_trump(Card.RANK_9)
+	table._submit_human_trump(Card.Suit.SPADE, Card.RANK_9)
 	table.hand_area.selected.clear()
 	var hand: Array = eng.hands[0]
 	for i in range(8):

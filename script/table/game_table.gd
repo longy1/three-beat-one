@@ -3,7 +3,7 @@ extends Control
 ## 单机：GameEngine 纯逻辑驱动 + AiPolicy 电脑；联机：TableView（可见性裁剪视图，
 ## 信号/查询面与引擎同构）驱动，AI 与他人动作来自服务器回放（本类只做呈现与转发）。
 ## 组件分工：HandArea（手牌区）/ PileViewer（牌堆弹层）/ ActionBar（操作按钮条）/
-## TrumpRankPicker（叫主点数面板）/ CrownAnimator（皇冠动画）/
+## TrumpRankPicker（叫主面板：花色 + 点数同屏点选，确认提交）/ CrownAnimator（皇冠动画）/
 ## BidBubbles（叫分对话气泡）/ DealAnimator（发牌动画）——各自持有职责状态。
 ## UI 分支（桌面/手机）：布局数值经 TableLayoutProfile 注入（桌面档案捕获自场景，
 ## 手机档案取 MobileLayout），信息呈现经 InfoSurface 策略（控制器喂数据不做分支
@@ -48,7 +48,6 @@ var _deal_animator := DealAnimator.new()  ## 发牌动画（开局/下一局；�
 var _deal_active := false               ## 发牌动画进行中（_render_hand 挂起）
 var _deal_shown_count := 0              ## 发牌逐拍已发张数（动画期间座位面板显示值，on_tick 驱动）
 var _discard_button: Button = null       ## 扣底确认按钮（计数文案更新用）
-var _pending_trump_suit := -1
 var _last_trick_winner := -1
 var _trick_display_cleared := false      ## 停留结束后已主动清空上一轮牌面
 var _last_trump_shown = null             ## 上次送入信息栏的主牌（TrumpInfo 引用），避免重复重建
@@ -555,27 +554,15 @@ func _submit_human_bid(value: int) -> void:
 	# 后续由下一个 *_required 处理器统一重建按钮（人类轮→新面板；AI 轮→reset）
 
 
+## 人类叫主：居中叫主面板（主花色 + 常主点数同屏点选，确认键提交——点选不提交，
+## 防误选）；选择态归 TrumpRankPicker
 func _show_trump_picker() -> void:
 	action_bar.reset()
 	_close_trump_picker()
-	_pending_trump_suit = -1
-	hint_label.text = "你是出牌庄家，请先叫主（看底牌之前）：选择主花色"
-	var suits := [
-		["♠ 黑桃", Card.Suit.SPADE], ["♥ 红桃", Card.Suit.HEART],
-		["♣ 梅花", Card.Suit.CLUB], ["♦ 方块", Card.Suit.DIAMOND],
-	]
-	for entry in suits:
-		var suit: int = entry[1]
-		action_bar.add_button(entry[0], func(): _pick_trump_suit(suit))
-
-
-func _pick_trump_suit(suit: int) -> void:
-	_pending_trump_suit = suit
-	action_bar.reset()
-	hint_label.text = "主花色已选，再选常主点数 R（可任选，不必持有）"
+	hint_label.text = "你是出牌庄家，请先叫主（看底牌之前）：点选主花色与常主点数，再按「确认叫主」"
 	_trump_picker = TrumpRankPicker.new()
 	_trump_picker.name = "TrumpRankPicker"
-	_trump_picker.rank_picked.connect(_submit_human_trump)
+	_trump_picker.trump_confirmed.connect(_submit_human_trump)
 	add_child(_trump_picker)
 
 
@@ -585,12 +572,12 @@ func _close_trump_picker() -> void:
 		_trump_picker = null
 
 
-func _submit_human_trump(rank: int) -> void:
+func _submit_human_trump(suit: int, rank: int) -> void:
 	if _online:
-		_net.send_act(NetProto.KIND_TRUMP, {"suit": _pending_trump_suit, "rank": rank})
+		_net.send_act(NetProto.KIND_TRUMP, {"suit": suit, "rank": rank})
 		_close_trump_picker()
 		return  # 翻底私有下发 + 扣底阶段均由回放驱动
-	var verdict: Dictionary = engine.submit_trump(HUMAN_SEAT, _pending_trump_suit, rank)
+	var verdict: Dictionary = engine.submit_trump(HUMAN_SEAT, suit, rank)
 	if not verdict.ok:
 		_toast(verdict.error)
 		return

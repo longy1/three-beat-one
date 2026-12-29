@@ -45,7 +45,7 @@
 
 **场景结构**
 - 组件自带统一尺寸（`custom_minimum_size`），实例只锚定位置不拉伸（SeatPanel 模式）；「组件一处改、实例全部生效」。
-- 居中展示组件一律点锚 `UiStyle.MAIN_TABLE_CENTER` + `grow BOTH`（TrumpRankPicker/PileViewer 弹层/ResultPanel 均如此），禁止四角拉伸锚点承载弹层。**锚点按场景取（2026-11-19 起，用户报告退出弹窗歪斜的修正）**：桌面对齐只在牌桌内才有意义——`UiStyle.center_anchor(node)` 统一取值：当前场景为联机牌桌（挂 `_net`）→ 桌面十字中心；主菜单/联机菜单/房间大厅等非牌桌场景 → 屏幕正中 `SCREEN_CENTER`（ScoresDialog/ReconnectOverlay/大厅补电脑确认框均走此规则；这些弹层由 NetClient 或大厅创建、跨场景显示，不能硬编码桌面锚点）。
+- 居中展示组件一律点锚 `UiStyle.MAIN_TABLE_CENTER` + `grow BOTH`（TrumpRankPicker/PileViewer 弹层/ResultPanel 均如此；手机分支经 `UiStyle.table_center` 取屏幕正中，叫主面板另取中央空白带锚，见 §4「居中锚」），禁止四角拉伸锚点承载弹层。**锚点按场景取（2026-11-19 起，用户报告退出弹窗歪斜的修正）**：桌面对齐只在牌桌内才有意义——`UiStyle.center_anchor(node)` 统一取值：当前场景为联机牌桌（挂 `_net`）→ 桌面十字中心；主菜单/联机菜单/房间大厅等非牌桌场景 → 屏幕正中 `SCREEN_CENTER`（ScoresDialog/ReconnectOverlay/大厅补电脑确认框均走此规则；这些弹层由 NetClient 或大厅创建、跨场景显示，不能硬编码桌面锚点）。
 - 节点语义命名，禁止编辑器自动编号名（如曾经的 MenuButton2）残留。
 - 可编辑结构优先落 tscn；纯动态内容程序化构建——两者边界：容器/槽位在场景，内容在脚本。
 
@@ -93,7 +93,7 @@
 - 设计分辨率 1280×720（stretch canvas_items / keep），统一 12px 边距；桌面窗口默认 1920×1080（`window/size/window_*_override`，内容仍按 720p 基准等比放大 1.5×，控件像素常量不随窗口变大——2026-11-17 用户设定）。
 - 区域划分见 [static/ui-mockup.svg](../static/ui-mockup.svg)（布局改动先改视觉稿再施工）：
   - 顶栏（局数/出牌庄/叫分）；**抓牌庄家不展示**
-  - 叫主点数选择：居中多排面板（2 排 × 6，TrumpRankPicker），10 个点数按钮完整展示（R ∈ 5~2，不可为王）
+  - **叫主面板（TrumpRankPicker，2026-12-30 定稿）**：居中单面板，主花色与常主点数同屏点选——上行 4 个花色符号（♠→♥→♣→♦，♥♦ 红字；四钮等分整行、与点数网格同宽）→ 10 个点数按钮每行 5 个（5 7 8 9 10 / J Q K A 2，R ∈ 5~2，不可为王）→ 底部【确认叫主】。**防误选（用户定夺）**：点选与提交分离——点选只高亮（**金色边框** = `UiStyle.SELECTED_COLOR`，与手牌选中同色；线宽 2 画在留空带内，四向留空 = 半字号 + 线宽，选中前后按钮尺寸不变），花色与点数齐备确认键才可用（就绪 = 金字），点确认才发 `trump_confirmed(suit, rank)`；选择态归组件，控制器不存半成品选择（`_submit_human_trump(suit, rank)` 一步提交）。桌面：标题 18 / 花色 92×58 字号 22 / 点数 92×48 字号 20 / 确认 160×48 字号 18 / 间距 6，面板 506×288 恰落在丙面板底缘（144）与底部队列（490）之间；按钮不取键盘焦点（`FOCUS_NONE`，免焦点框与金框叠画）
   - 叫分提示显示在主牌桌正中央（BidCenterLabel，「叫分中（最高 X）」，z_index=1 浮于中央牌堆之上——拍卖期与牌堆同屏，牌堆 z=0 且运行时后挂）；**不用「拍卖」一词**（非本土打牌用语）
   - **叫分对话气泡（BidBubbles，2026-11-20）**：各家叫分/放弃以带尾巴的气泡呈现于座位旁（你=手牌上方尾朝下、乙=面板左侧尾朝右、丙=面板下方尾朝上、丁=面板右侧尾朝左；锚点即尾巴尖角，**贴近玩家面板**——甲手牌区顶上方 8px、乙/丙/丁面板缘 6~12px，2026-11-21 调整），姓名版状态行腾空；只有当前最高叫分的气泡在展示（低分被更高分取代即消失）、放弃气泡保留到拍卖结束、无表态座位隐藏（新局不留残影）；字号随分值 130→200 线性（17→44px），气泡封顶约中央空白牌桌 1/3 面积；状态驱动全量幂等 apply（_refresh_seats 每刷调用，重连快照恢复同路径生效；发牌/排序动画期间挂起不显示，排序完成后随拍卖呈现），程序化绘制（圆角矩形 + 一体化尾巴三角：填充与框连续、描边只走斜边与框缘自然相接，接缝无描边横线；Label 居中）
   - 丙上带居中牌桌区；丁面板贴左缘；乙面板贴牌桌右缘（与丁关于牌桌中心对称）
@@ -108,7 +108,7 @@
 - **发牌动画（DealAnimator，2026-11-21 重做节奏；TICK 2026-12-08 调 0.15s）**：开局（单机开局/下一局、联机 game_start；重连快照不播）中央背面牌叠 → **逐拍一张一张发（TICK 0.15s/张，无飞行牌）**：每拍自己手牌**自汇聚槽上方约 70% 牌高处下落 + 淡入入场一张**（stagger：ENTRY_DUR 0.13s ≤ TICK，落定后下一张才起跳、各拍错峰；槽位提前算好：发牌顺序紧凑行，间距复用 SPACING_MIN/MAX clamp，行基线与真实手牌行同 y），各家座位面板张数经 on_tick 逐拍 +1（0 张起步，动画结束回归引擎权威值）→ **中央牌堆生命周期（2026-12-04；2026-12-08 改斜二测薄摞）**：整副 84 张背面（[规1]）映射为 **DECK_VISUAL 层斜二测薄摞**（`DeckStackView` 单控件整体自绘：正面真形不旋转、厚度沿 45° 斜轴逐层错位；**顶面 = 唯一露花纹的牌背**——复用 `CardBackPattern` 子件、SIZE_NORMAL 基准与手牌背面同版式同密度；其余层只露沿斜轴错位的**层板厚度**（填充 = 牌背深蓝随深度压暗 + 亮蓝细线分界——整摞蓝色系无白色侧面）；游戏牌→视觉层按比例换算、零头进累加器），逐拍**自顶端减层**（四家各 1 张；最底层贴桌恒定、底层牌心经 `bottom_center` 锚定主牌桌十字中心——锚底不锚顶，发完的底牌薄摞恰好停在中央、顶面逐拍下沉——层数 setter 触发重绘并让顶面花纹随动，无逐张淡出控件），**发完保留底牌 8 张厚度**（[规2] ≈ DECK_KEEP_LAYERS 2 层薄摞）在场至庄家拿到底牌（discard_required，任意庄家座位）由控制器触发 `fade_deck()` 整体淡出消散（0.4s，控件自毁）；发牌结束 `_finish_play` 只清手牌过渡控件不清牌堆（`_root` 保留供 fade_deck 校验场景有效性），快照恢复无发牌即无牌堆（fade_deck 空操作），新局/退出走 `clear()` 立即释放；牌堆 z 保持默认 0、凭树序只比桌面高一层（低于一切后加弹层——层级抬高会遮叫主按钮）→ 到齐后停顿 → 两边往中间收拢到一张 → 展开到真实牌序布局：展开前按目标位 x 升序重排容器子节点（**途中遮盖关系与排序后一致**——右牌盖左牌，与 HandArea 渲染 z 序相同），每张以**相同时长**（EXPAND_DUR）平移至测量位，结束后重渲替换无跳变。目标位取自控制器先做的一次**测量渲染**（HandArea.card_positions，随后 set_widgets_visible 隐藏真实牌面、set_frames_visible(false) 隐藏虚线框——牌未分区排序前框位与牌不对齐，动画结束放行真实渲染（排序完成）后再展现），动画结束回调重渲放行——不复制布局数学（单一事实源仍是 HandArea._do_render）；播放期间 `_render_hand` 经 `_deal_active` 统一挂起，且**拍卖表态一并挂起**（`_on_auction_required` 在 `_deal_active` 时仅做状态刷新即返回——AI 不叫分、人类不出拍卖条、叫分气泡同样挂起至排序完成（含庄家底叫 130）；`_on_deal_done` 按引擎当前轮转补跑；下一局/联机 game_start 须在引擎信号前置位 `_deal_active`）——排序完成前 AI 不开始叫分（用户需求），**表现层不阻塞对局逻辑**（引擎仍可被测试直驱）；speed 缩放供测试与冒烟。**底牌入手整组渐入直落选中位，动画直接驱动真实手牌控件（2026-12-04 起 `DealAnimator.play_cards_entry`；2026-12-08 三轮定夺：原地淡入 → 上方渐入落选中位 → 真实控件驱动，用户口径「提前计算好底牌被选中后的位置，从上方渐入直接到达那个位置——不许先平齐再选中；**插入过程中就要与其它牌形成正确的遮挡关系**，不是进完再调」）**：discard_required（人类庄家）整排重渲已把含底牌的手牌归到最终布局后，**选中态先行**（`select_cards(kitty, false)` 新参数：边框+集合+计数、不启动上浮 tween——运动由入场 tween 一站式接管）再起动画；**`play_cards_entry` 直接 tween 真实手牌控件**（经 `HandArea.card_widget(card)` 访问，无独立高 z 容器、无隐藏-换装-重渲链）——控件树序即最终遮挡关系，**下降全程与左右邻牌的遮盖已正确**；终点按解析式 = 平齐位 − 上浮 20% 牌高（`SELECT_LIFT_RATIO`），起点 = 终点上方 30% 牌高（KITTY_ENTRY_DROP），整组同时下落渐入（下落 + 淡入并行、同起同落——发牌逐张下落 + 淡入 stagger 仍为抓牌专属节奏）；落定与重渲后布局逐像素一致（期间复用 `_deal_active` 挂起 `_render_hand`，结束回调重渲统一收敛——期间被挂起的提交/重渲一并落到引擎权威状态）。`HandArea.set_cards_visible` API 已随之移除（唯一调用方消失）。
 - **手机版 UI 独立分支（2026-11-21 确立；2026-11-22 依赖注入重构）**：判定 = `AppSettings.effective_mobile_ui()`——移动端设备特性（android/ios/web_android/web_ios）自动启用，或设置面板「手机版 UI（调试）」强制开启（PC 调试入口，ConfigFile 持久化）。**架构 = 数据/行为两端注入**：
   - **TableLayoutProfile 布局档案（数据端，`script/table/layout_profile.gd`）**：桌面/手机全部布局数值的单一载体——桌面档案 `capture()` 在 `_ready`（首次分支应用前）从场景现值捕获，tscn 与组件类常量即桌面事实源（代码零处复写桌面数值）；手机档案 `mobile()` 取自 MobileLayout 常量组。组件各自实现 `apply_layout(profile)` 接收属于自己的字段（HandArea/ActionBar/BidBubbles/PileViewer/TrickHistoryPanel/CrownAnimator），控制器 `_apply_profile` 只摆布直属节点（容器偏移/锚点）——**新增分支差异 = 档案加字段 + 归属组件接线，禁止控制器内联布局字面量**；档案为只读值对象
-  - **移动端按钮 1.5× 触屏放大（`UiStyle.BUTTON_SCALE`）**：缩放系数唯一出处（共享规范常量）——操作按钮/叫主点数按钮经 MobileLayout 派生值（`BUTTON_MIN/RANK_BUTTON_MIN` 等），入口「历史/牌堆」与结算按钮经档案字段（`entry_button_font/result_button_font`）由 `apply_layout`/`_apply_profile` 接线；共享弹层（点数面板/设置/累计分/重连）用 `UiStyle.button_for_branch`（基准值 × 系数，须在 `pad_button` 前调用）；手机专属组件（顶栏「更多」/「更多」面板）字面量落自身并引同一系数。「更多」高度受 bar 56 约束取 44（严格 1.5×=60 溢出），右缘避让 Web 壳层 ⛶ 不动
+  - **移动端按钮 1.5× 触屏放大（`UiStyle.BUTTON_SCALE`）**：缩放系数唯一出处（共享规范常量）——操作按钮经 MobileLayout 派生值（`BUTTON_MIN` 等），入口「历史/牌堆」与结算按钮经档案字段（`entry_button_font/result_button_font`）由 `apply_layout`/`_apply_profile` 接线；共享弹层（设置/累计分/重连）用 `UiStyle.button_for_branch`（基准值 × 系数，须在 `pad_button` 前调用）；手机专属组件（顶栏「更多」/「更多」面板）字面量落自身并引同一系数。「更多」高度受 bar 56 约束取 44（严格 1.5×=60 溢出），右缘避让 Web 壳层 ⛶ 不动。**例外：叫主面板 ≈1.2×**（`MobileLayout.TRUMP_*`：字号 24 / 钮高 63 / 间距 8）——面板高 ≈335，严格 1.5× 会上下顶出中央空白带（丙面板底缘 204 ~ 手牌牌顶 566，高 362）
   - **InfoSurface 信息面策略（行为端，`script/table/info_surface.gd`）**：桌面（顶栏局况+中央叫分提示+InfoSidebar）与手机（MobileTopBar+「更多」面板）的呈现差异收进 `DesktopInfoSurface/MobileInfoSurface` 两实现——控制器 `_refresh_top_bar/_refresh_stats` 只喂数据零分支判断；「更多」面板生命周期归手机面（**teardown 走面板 `close()`：全屏 STOP 遮罩 MorePanelDim 由面板负责清理，裸 queue_free 面板会残留遮罩挡死全部输入**——2026-11-22 用户报告 bug 的根治点），面板入口经 `settings_requested/menu_requested/refresh_requested` 信号接控制器
   - `_apply_layout_mode` 只做「拆旧面 → 应用档案 → 装配新面」三步；**分支未变早退**（设置面板其它项变更不重建任何节点）
   - **顶栏**（MobileTopBar，高 56，程序化）：**只放当局信息**——局况（庄/叫分）+ 主牌小牌面（揭主飞牌落点，CardWidget 第四档 SIZE_BAR 36×50）+ 捉分 + **手牌统计（图标+数字 ×4：花色字符着色，主花色金色突出、王计入主牌数，未叫主=四门；恒 4 组，set_suit_stats）** + 「更多」按钮（**右端避让壳层 ⛶ 全屏按钮**：DOM `top10/right10/46×38`，hitbox x∈[1224,1270]，按钮右缘 -64 留 8px 空隙防遮挡）；桌面版顶栏/中央叫分提示在手机分支隐藏
@@ -121,9 +121,13 @@
     `TableLayoutProfile.mobile()` 汇入档案后由各组件 apply_layout 应用。新增手机
     表现差异数值一律进 MobileLayout，禁止控制器内联字面量
   - **居中锚**：档案 `table_center` 字段（桌面=十字中心 0.419，手机=屏幕正中）——
-    结算面板（tscn 锚）与牌堆/历史弹层锚随 `_apply_profile` 切换（弹层在 setup 时
-    按当时分支取值，分支切换必须重锚）；皇冠/揭主出现点/中央牌叠等播放时读取
-    `UiStyle.table_center(node)`（与档案同一判定口径的运行时查询）
+    结算面板（tscn 锚）与牌堆/历史弹层锚随 `_apply_profile` 切换（弹层在 setup 时按当时
+    分支取值，分支切换必须重锚）；皇冠/揭主出现点/中央牌叠等播放时读取
+    `UiStyle.table_center(node)`（与档案同一判定口径的运行时查询）。**例外：手机分支
+    叫主面板取 `MobileLayout.TRUMP_PANEL_CENTER`（0.5, 0.535）**——中央空白带（丙底缘
+    204 ~ 手牌牌顶 566）的中点在 385 而非屏幕正中 360，屏幕正中锚会让 ≈335 高的面板顶进
+    丙面板；面板底部盖住提示行（提示文案居中、完全落入面板横向范围内，由面板标题承担
+    引导）
   - **重建防御**：`_apply_layout_mode` 装配新信息面后置 `_last_trump_shown = null`——
     主牌槽重渲交由 _refresh 守卫自愈（防重建丢主牌显示，用户报告的顶栏占位根因）
   - 桌面版布局完全不变；布局改动先改视觉稿（ui-mockup.svg 手机版画板）

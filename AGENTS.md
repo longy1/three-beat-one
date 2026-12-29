@@ -27,7 +27,7 @@
 常用命令（在本仓库根目录执行）：
 
 ```bash
-# 单元/规则测试（顺序全量，约 100s；全部通过退出码 0；当前 15 套件 210 用例，含联机回环与存储套件）
+# 单元/规则测试（顺序全量，约 100s；全部通过退出码 0；当前 15 套件 211 用例，含联机回环与存储套件）
 S:/Program/Godot/Godot_v4.7.2-stable_win64_console.exe --headless --path . -s test/run_tests.gd
 
 # 并行全量（push 前必跑；分片并发墙钟 ~25s，分片数默认 = 逻辑核数封顶 8，可 N=6 覆盖）
@@ -96,7 +96,7 @@ net/      联机客户端层（进 Web 导出包；协议/连接/视图，全部
                    只持有本人手牌 + 公开回放，隐藏信息不可推导（doc/coding.md §1.10）
 script/   表现层脚本（按模块划分子目录；ui_style.gd 为跨模块共享规范工具）
   table/       牌桌模块：game_table.gd 控制器 + hand_area 手牌区 / pile_viewer 牌堆弹层 /
-               trick_history_panel 出牌历史 / action_bar 操作按钮条 / trump_rank_picker 叫主面板 /
+               trick_history_panel 出牌历史 / action_bar 操作按钮条 / trump_rank_picker 叫主面板（花色+点数同屏，确认提交） /
                crown_animator 皇冠动画 / trump_reveal 揭主双飞 / card_widget 卡牌 / crown_badge 皇冠 /
                void_stamp 无主印章 / dashed_frame 虚线框 / seat_panel 座位面板 / info_sidebar 信息栏 /
                bid_bubbles 叫分对话气泡 / deal_animator 发牌动画 /
@@ -116,7 +116,7 @@ font/     NotoSansSC-Regular.subset.otf（中文子集 ~1.9MB，字集=源码递
 theme/    default.tres（项目默认字体主题，project.godot gui/theme/custom 引用）
 tool/     subset_font.py（字体子集化脚本；文案新增字符后重跑）/ push_api.py（直连被重置时的补推：Git Data API 逐字节复刻）
 test/     test_framework.gd + test_base.gd/ui_test_base.gd（共享基类）+ suite_registry.gd（套件注册单一事实源）
-          + test_*.gd（15 套件 210 用例，含 test_architecture.gd 架构守护、test_online.gd 联机回环、
+          + test_*.gd（15 套件 211 用例，含 test_architecture.gd 架构守护、test_online.gd 联机回环、
           test_store.gd 存储套件、test_ui_occlusion.gd UI 遮挡回归（桌面+手机七阶段矩阵，UI 调整必跑））+ run_tests.gd + smoke_ui.gd
           + calibrate_bidding.gd（叫分校准工具，独立 -s 入口）
           + calibrate_play.gd（出牌策略蒙特卡洛 A/B 台架，同种子配对对照，独立 -s 入口）
