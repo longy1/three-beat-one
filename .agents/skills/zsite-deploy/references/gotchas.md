@@ -44,6 +44,11 @@
   MSYS→Windows→MSYS 两次转换后丢失，Windows 风格 `P:/repo/...` 也不识别，均曾致
   `node: not found`）。zsite-cli.sh 已用 POSIX 绝对路径前置 assets/（node shim）。
 - `grep -c` 计数为 0 时退出码 1，会截断 `&&` 链——脚本里不要拿它当链中环节。
+- **check 的 `GODOT_ARGS --path` 要 Windows 风格**（`P:/repo`）：Windows 版 Godot 不认 POSIX 路径，
+  `/p/repo` 会让子进程报 `Invalid project path specified` 并进入 3s 重启循环（Node 侧照样 `live`/200，
+  看 check 输出里的 log 才发现）。与 PATH 项（须 POSIX）正好相反。
+- **手工 `node server.mjs` 起 stage 跑探针**：ws 代理目标固定 `127.0.0.1:9080`（start.sh 同口径），
+  `GODOT_ARGS` 里不要再给 Godot `--port` 改端口，否则代理连不上后端、探针报「无法连接服务器」。
 - **check 打印结果后不退出**（Windows，插件 0.5.0）：`{"status":"live",...}` 已输出即通过，但
   start.sh 的子进程树（env → node server.mjs → Godot）未被杀净，管道句柄让 CLI 进程挂着。
   → check 命令一律包 `timeout`，事后按监听端口清理残留（`netstat -ano | grep LISTENING` 找

@@ -82,6 +82,16 @@
     smoke 通过。coding.md §1.10 补成员名单摄取口径、§5 发牌重播纪律改写为「已由代际守卫保护，等待只为
     确定态」
 
+- **公网试玩站重部署（用户指令「push部署」）**：推送 `e5945b6..9379df1`（含部署探针成员数修复），push 前并行
+  全量 213/213 零 SCRIPT ERROR。`build-stage.sh` 组包 41MB → 本地全栈 check `live`/200 + 协议回环探针
+  `PROBE_OK 6M4V members=4` → deploy success（deploymentId 2138107849842868224，function version 30）。
+  云端验收：健康 200 / `/debug` 两栈 listening / wss 升级 101 / 协议全链路 `PROBE_OK BWBD members=4`；
+  内置浏览器实点：主菜单、联机菜单地址预填 `wss://three-beat-one-v425.zai.site`、开始对局进入发牌与叫分。
+  未跑项：昵称占用 hello A/B、400s stay（平台 300s 切断为已知行为）。踩坑见技能 gotchas 新增两条
+  （check 的 `--path` 须 Windows 风格；手工起服时 Godot 勿改端口）；内置浏览器里 Godot Web 的按钮点击要
+  后续帧才被处理（无帧时入队不生效），截图泵间歇挂起、录屏不出帧——线上叫分按钮因此未能自动化点到，
+  叫主面板的浏览器实点仍待真实浏览器复核
+
 ## 2026-12-23
 
 - **叫分收尾：换校准表（600 局/格 + 单调拟合）+ 放手签抽接受对手加叫证据（用户授权「按照你认为
