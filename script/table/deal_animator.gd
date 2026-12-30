@@ -47,6 +47,7 @@ var _clump: Array = []             ## 我方到手牌控件（汇聚/收拢/展�
 var _clump_cards: Array = []       ## 与 _clump 对齐的牌引用（展开目标位对号）
 var _clump_slots: Array = []       ## 与 _clump 对齐的汇聚槽全局中心（提前算好）
 var _on_done: Callable
+var _gen := 0  ## 动画协程代际：play / play_cards_entry 起播即递增，旧协程按代际作废
 
 
 ## 播放完整发牌动画。前提：控制器已做一次真实渲染（布局就绪）并隐藏真实牌面。
@@ -55,6 +56,8 @@ var _on_done: Callable
 func play(root: Control, hand_area: HandArea, my_hand: Array,
 		on_done: Callable, on_tick: Callable = Callable()) -> void:
 	clear()
+	_gen += 1
+	var gen := _gen
 	_root = root
 	_hand_area = hand_area
 	_on_done = on_done
@@ -67,7 +70,7 @@ func play(root: Control, hand_area: HandArea, my_hand: Array,
 		await tree.process_frame
 		positions = hand_area.card_positions()
 		tries += 1
-	if not _guard():
+	if not _guard(gen):
 		return
 	# 中央牌堆：斜二测薄摞（DeckStackView 单控件整体自绘）——顶面是唯一露花纹的
 	# 牌背，其余层只露沿 45° 斜轴错位的纸边厚度；发牌自顶端减层（底层贴桌恒定、
@@ -118,7 +121,7 @@ func play(root: Control, hand_area: HandArea, my_hand: Array,
 	if on_tick.is_valid():
 		on_tick.call(0)
 	for i in n:
-		if not _guard():
+		if not _guard(gen):
 			return
 		_enter_card(root, _clump[i], _clump_slots[i], card_size)
 		if on_tick.is_valid():
@@ -130,18 +133,18 @@ func play(root: Control, hand_area: HandArea, my_hand: Array,
 		_shrink_deck_to(target)
 		if i < n - 1:
 			await tree.create_timer(TICK / speed).timeout
-	if not _guard():
+	if not _guard(gen):
 		return
 	# 停顿后两边往中间收拢到一张（牌堆保留：底牌厚度在场直至 fade_deck）
 	await tree.create_timer(CLUMP_DELAY / speed).timeout
-	if not _guard():
+	if not _guard(gen):
 		return
 	for w in _clump:
 		var tw := root.create_tween()
 		tw.tween_property(w, "position", clump_center - card_size / 2.0, \
 			COLLAPSE_DUR / speed).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 	await tree.create_timer(COLLAPSE_DUR / speed).timeout
-	if not _guard():
+	if not _guard(gen):
 		return
 	# 展开到真实牌序布局：先按目标位 x 升序重排容器子节点（途中遮盖关系与排序后
 	# 一致：右牌盖左牌，与 HandArea 渲染 z 序相同），再每张同长平移至测量位；
@@ -160,7 +163,7 @@ func play(root: Control, hand_area: HandArea, my_hand: Array,
 		tw.tween_property(_clump[idx], "position", targets[idx] - card_size / 2.0, \
 			EXPAND_DUR / speed).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	await tree.create_timer(EXPAND_DUR / speed).timeout
-	if not _guard():
+	if not _guard(gen):
 		return
 	_finish_play()
 	if _on_done.is_valid():
@@ -178,6 +181,8 @@ func play(root: Control, hand_area: HandArea, my_hand: Array,
 func play_cards_entry(root: Control, hand_area: HandArea, cards: Array,
 		on_done: Callable, selected := false) -> void:
 	clear()
+	_gen += 1
+	var gen := _gen
 	_root = root
 	_hand_area = hand_area
 	_on_done = on_done
@@ -189,7 +194,7 @@ func play_cards_entry(root: Control, hand_area: HandArea, cards: Array,
 		await tree.process_frame
 		positions = hand_area.card_positions()
 		tries += 1
-	if not _guard():
+	if not _guard(gen):
 		return
 	var card_size: Vector2 = hand_area.hand_card_size
 	var lift: float = card_size.y * HandArea.SELECT_LIFT_RATIO if selected else 0.0
@@ -210,7 +215,7 @@ func play_cards_entry(root: Control, hand_area: HandArea, cards: Array,
 			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 		tw.tween_property(w, "modulate:a", 1.0, KITTY_FADE_DUR / speed)
 	await tree.create_timer(KITTY_FADE_DUR / speed).timeout
-	if not _guard():
+	if not _guard(gen):
 		return
 	clear()
 	if _on_done.is_valid():
@@ -277,8 +282,12 @@ func _free_deck() -> void:
 	_deck_accum = 0.0
 
 
-## 每个等待点后的安全守卫：场景退出/被清理即终止动画链
-func _guard() -> bool:
+## 每个等待点后的安全守卫：场景退出/被清理即终止动画链。gen = 协程起播时的代际——
+## 与当前代际不符即已被新一轮动画取代（上一轮未走完就重播：下一局/联机重灌），
+## 静默退出：既不驱动新一轮的牌，也不得 clear（那会清掉新一轮的场、吞掉其收尾回调）
+func _guard(gen: int = -1) -> bool:
+	if gen >= 0 and gen != _gen:
+		return false
 	if not active or _root == null or not is_instance_valid(_root) or not _root.is_inside_tree():
 		clear()
 		return false

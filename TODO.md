@@ -69,9 +69,8 @@
 - [x] `test_ui_online_table` 静默假绿根治（lambda 按值捕获 → 容器回写 + 按房间码取房；首次真正
       运行暴露的 6 条陈旧断言已甄别：4 条为其它用例残留累计分窗的时序伪象、1 条命名漂移转 net
       待办、1 条因等发牌动画走完而消；详见 doc/update.md 2026-12-30）
-- [ ] `test_flow` 并行运行时日志残留 `DealAnimator.play` 越界 SCRIPT ERROR（发牌动画协程中途重灌：
-      共用 active 标志的无重入保护面）——给 `play` 加代际/序号校验，或 test_flow 驱动前等
-      `_deal_active` 清零（doc/coding.md §5 既有纪律的机器面）
+- [x] `DealAnimator` 重入保护：`play` / `play_cards_entry` 起播递增协程代际，旧协程按代际静默作废
+      （`test_deal_animation_replay_supersedes_old_coroutine` 锁定；并行全量日志随之零 SCRIPT ERROR）
 
 ## 文档
 

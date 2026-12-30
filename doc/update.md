@@ -61,19 +61,26 @@
     永不触发 → AI 卡死、拍卖被别家成庄），须用非零小值（UI 用例口径 0.014）；② 首轮按布局注释估的
     「手机中央空白 y 56~444」定尺寸，遮挡矩阵的空间冲突锁直接抓红——几何以探针实测为准
 
-- **联机补位电脑座位名到牌桌（叫主面板迭代中发现的既有缺陷；用户授权「你决定怎么改就行」）**
-  （`net/net_client.gd`、`test/test_online.gd`、`doc/coding.md`、`TODO.md`、`AGENTS.md`、`README.md`；
-  用例 211→212）：
-  - 现象：补位电脑在牌桌显示缺省名「乙/丙/丁」（README 口径「电脑·乙/丙/丁」），真实流程与测试钩子
-    路径皆如此。根因：`game_start` / `snapshot` 随包都带 `members`，但客户端只在 ROOM_STATE 时写
-    `room_state`，而 `start_game(fill_ai)` 后服务器不再单发 ROOM_STATE——只靠大厅期名单
-  - 修法在摄取层：`_ingest_members(msg)` 把名单并入 `room_state` 并发 `room_state_changed`（已在牌桌
-    内时座位名就地刷新，新牌桌 `_setup_online` 读到即正确）；名单保持真座位空间，`table_seat_names()`
-    照旧经 `unrot_seat` 旋转
-  - 用例：新增 `test_ai_fill_seat_names_reach_table`（真实 `start{fill_ai}` 路径，双人 + 补位，房主/客人
-    两视角的本地座位序）；`test_ui_online_table` 断言改回「电脑·丙」；coding.md §1.10 补成员名单摄取
-    口径；TODO 该项关闭
-  - 叫主面板的手机分支尺寸（≈1.2× + 空白带锚）维持现状（空间锁 + 截图已验证）
+- **收尾两项既有缺陷（用户授权「你决定怎么改就行」；叫主面板手机分支尺寸维持现状）**
+  （`net/net_client.gd`、`script/table/deal_animator.gd`、`test/test_online.gd`、`test/test_ui.gd`、
+  `doc/coding.md`、`TODO.md`、`AGENTS.md`、`README.md`；用例 211→213）：
+  - **补位电脑座位名到牌桌**：`game_start` / `snapshot` 随包都带 `members`，但客户端只在 ROOM_STATE 时写
+    `room_state`，而 `start_game(fill_ai)` 后服务器不再单发 ROOM_STATE → 补位电脑显示缺省名「乙/丙/丁」
+    （真实流程与测试钩子路径皆如此，README 口径为「电脑·X」）。修法在摄取层：`_ingest_members(msg)` 把名单
+    并入 `room_state` 并发 `room_state_changed`（已在牌桌内时座位名就地刷新，新牌桌 `_setup_online` 读到
+    即正确）；名单保持真座位空间，`table_seat_names()` 照旧经 `unrot_seat` 旋转。新增
+    `test_ai_fill_seat_names_reach_table`（真实 `start{fill_ai}` 路径，双人 + 补位，房主/客人两视角），
+    `test_ui_online_table` 的断言改回「电脑·丙」
+  - **发牌动画重入越界**：`play` / `play_cards_entry` 起播置 `active = true` 后 await，上一轮协程恢复时
+    `_guard()` 见 `active` 为真继续跑——轻则 `_clump[i]` 越界（新一轮尚未建牌），重则驱动新一轮的牌
+    （计数错拍）并在自己收尾时 `_finish_play`/被清场吞掉新一轮的回调（`test_flow` 并行日志长期挂着这处
+    SCRIPT ERROR）。修法 = 协程代际：起播 `_gen += 1` 并把代际传入每个等待点后的 `_guard(gen)`，代际不符
+    即静默退出（**不得 clear**——那会清掉新一轮的场）。新增
+    `test_deal_animation_replay_supersedes_old_coroutine`（首播逐拍等待中重播：收尾回调只发一次、新一轮
+    牌堆保留）；无守卫时该用例在「牌堆保留」断言上红，守卫后绿
+  - 结果：并行全量 213/213，**八个分片日志零 SCRIPT ERROR**（改动前基线 2 处 → 叫主面板提交后 1 处 → 0）；
+    smoke 通过。coding.md §1.10 补成员名单摄取口径、§5 发牌重播纪律改写为「已由代际守卫保护，等待只为
+    确定态」
 
 ## 2026-12-23
 

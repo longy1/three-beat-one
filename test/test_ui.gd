@@ -257,6 +257,34 @@ func test_trump_picker_confirm_gates_submit(test) -> void:
 	await _release_table(table)
 
 
+## 回归：发牌动画未走完就重播（下一局 / 联机 game_start 重灌路径）——旧协程须按代际
+## 静默作废：不越界、不驱动新一轮的牌、不清新一轮的场，收尾回调只由新一轮发一次
+func test_deal_animation_replay_supersedes_old_coroutine(test) -> void:
+	var table = await _spawn_table()
+	var tree: SceneTree = Engine.get_main_loop()
+	var deadline := Time.get_ticks_msec() + 8000
+	while table._deal_active and Time.get_ticks_msec() < deadline:
+		await tree.process_frame  # 等 _ready 自开局动画走完，隔离出干净的测量渲染
+	_deal(table.engine, 0)
+	var hand: Array = table.engine.get_hand(0)
+	table.hand_area.render(hand, table.engine.trump)
+	var anim := DealAnimator.new()
+	anim.speed = 20.0
+	var done := {"n": 0}
+	var on_done := func(): done.n += 1
+	anim.play(table, table.hand_area, hand, on_done)
+	anim.play(table, table.hand_area, hand, on_done)  # 首播仍在逐拍等待中即重播
+	deadline = Time.get_ticks_msec() + 8000
+	while anim.active and Time.get_ticks_msec() < deadline:
+		await tree.process_frame
+	test.check(not anim.active, "重播一轮正常走完（旧协程未接管、未卡死）")
+	test.eq(done.n, 1, "收尾回调只由新一轮发一次")
+	test.check(anim._deck_stack != null, "新一轮的牌堆保留在场（旧协程未清掉新一轮的场）")
+	test.check(anim._clump.is_empty() and anim._clump_holder == null, "我方过渡牌随收尾释放")
+	anim.clear()
+	await _release_table(table)
+
+
 ## 叫主后信息栏展示「正 R」牌面；未叫主时注明「未叫主」
 func test_trump_display_in_sidebar(test) -> void:
 	var table = await _spawn_table()
