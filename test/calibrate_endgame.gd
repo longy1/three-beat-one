@@ -433,14 +433,12 @@ func _validate(hands: Array, seat: int, cards: Array, current: Array, trump: Tru
 			trump_void[seat] = true
 		else:
 			verdict = FollowRule.is_legal(hands[seat], cards, lead, trump)
-			# 无主公示：主牌轮跟牌未打出任何主牌 → 已无主牌（引擎 _mark_trump_void_if_discarded）
+			# 无主公示：主牌轮跟牌垫出任何副牌 → 已无主牌（引擎 _mark_trump_void_if_discarded）
 			if lead.suit == TrumpInfo.CLASS_TRUMP:
-				var has_trump := false
 				for c in cards:
-					if trump.is_trump(c):
-						has_trump = true
-				if not has_trump:
-					trump_void[seat] = true
+					if not trump.is_trump(c):
+						trump_void[seat] = true
+						break
 	if not verdict.legal:
 		push_error("残局重放非法出牌（座位 %d）：%s → %s" % [seat,
 			Card.cards_to_string(cards), verdict.text])

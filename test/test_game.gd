@@ -360,7 +360,7 @@ func test_trump_dump_last_round_koudi_times_one(test) -> void:
 	test.eq(r.level, 1, "闲家捉（含抠底）55 ≥ 25 → 庄家 1 级")
 
 
-## 主牌轮垫牌（未出任何主牌）→ 公示【无主】；跟出主牌者不公示
+## 主牌轮单张领出：无主垫副牌 → 公示【无主】；跟出主牌（未垫副牌）者不公示
 func test_trump_void_marked_on_discard(test) -> void:
 	var engine := GameEngine.new()
 	_setup_mini(test, engine, [
@@ -374,6 +374,76 @@ func test_trump_void_marked_on_discard(test) -> void:
 	ok(test, engine.submit_play(0, [engine.hands[0][0]]), "甲跟主牌 ♠J")
 	ok(test, engine.submit_play(1, [engine.hands[1][0]]), "乙无主垫 ♦7")
 	test.eq(engine.trump_void_seats, [false, true, false, true], "垫牌二家公示【无主】，跟主牌者不公示")
+
+
+## 主牌对轮：三家主牌均不足领出张数、全部打出再垫副牌 → 三家公示【无主】；此后庄家甩打合法
+## （7.2 主牌打尽：不足领出张数须全部打出再补副牌，垫了副牌即证明主牌已随本轮打空）
+func test_trump_void_marked_on_pair_partial_fill(test) -> void:
+	var engine := GameEngine.new()
+	_setup_mini(test, engine, [
+		[C(Card.Suit.SPADE, Card.RANK_K, 0), C(Card.Suit.CLUB, Card.RANK_7, 0), C(Card.Suit.CLUB, Card.RANK_8, 0),
+			C(Card.Suit.CLUB, Card.RANK_10, 0)],
+		[C(Card.Suit.HEART, Card.RANK_5, 0), C(Card.Suit.DIAMOND, Card.RANK_8, 0), C(Card.Suit.DIAMOND, Card.RANK_10, 0),
+			C(Card.Suit.DIAMOND, Card.RANK_J, 0)],
+		[C(Card.Suit.SPADE, Card.RANK_5, 0), C(Card.Suit.SPADE, Card.RANK_5, 1), C(Card.Suit.SPADE, Card.RANK_A, 0),
+			C(Card.Suit.SPADE, Card.RANK_2, 0)],
+		[C(Card.Suit.SPADE, Card.RANK_J, 0), C(Card.Suit.HEART, Card.RANK_7, 0), C(Card.Suit.HEART, Card.RANK_8, 0),
+			C(Card.Suit.HEART, Card.RANK_10, 0)],
+	])
+	ok(test, engine.submit_play(2, [engine.hands[2][0], engine.hands[2][1]]), "庄家领主牌对 ♠55")
+	ok(test, engine.submit_play(3, [engine.hands[3][0], engine.hands[3][1]]), "丁仅 1 张主 → ♠J 打尽 + 垫 ♥7")
+	ok(test, engine.submit_play(0, [engine.hands[0][0], engine.hands[0][1]]), "甲仅 1 张主 → ♠K 打尽 + 垫 ♣7")
+	ok(test, engine.submit_play(1, [engine.hands[1][0], engine.hands[1][1]]), "乙无主垫 ♥5♦8")
+	test.eq(engine.trump_void_seats, [true, true, false, true], "主牌对轮垫过副牌 → 三家公示【无主】，庄家不公示")
+	var verdict: Dictionary = engine.submit_play(2, [engine.hands[2][0], engine.hands[2][1]])
+	test.check(verdict.legal and verdict.get("dump", false), "三家主牌已打空 → 庄家甩打 ♠A♠2 合法：" + verdict.text)
+	ok(test, engine.submit_play(3, engine.hands[3].duplicate()), "丁垫 2 张")
+	ok(test, engine.submit_play(0, engine.hands[0].duplicate()), "甲垫 2 张")
+	ok(test, engine.submit_play(1, engine.hands[1].duplicate()), "乙垫 2 张")
+	test.eq(engine.trick_history.size(), 2, "甩打轮已结算")
+
+
+## 主牌对轮出满主牌者不公示（只证明无主牌对，不证明无主）：两张散主须全出、持主牌对必须跟；
+## 持主牌时想留主垫副被引擎拒绝——公示可靠性的前提
+func test_trump_void_not_marked_when_trumps_fill_lead(test) -> void:
+	var engine := GameEngine.new()
+	_setup_mini(test, engine, [
+		[C(Card.Suit.SPADE, Card.RANK_J, 0), C(Card.Suit.SPADE, Card.RANK_J, 1)],
+		[C(Card.Suit.SPADE, Card.RANK_A, 0), C(Card.Suit.HEART, Card.RANK_7, 0)],
+		[C(Card.Suit.SPADE, Card.RANK_5, 0), C(Card.Suit.SPADE, Card.RANK_5, 1)],
+		[C(Card.Suit.SPADE, Card.RANK_K, 0), C(Card.Suit.SPADE, Card.RANK_Q, 0), C(Card.Suit.HEART, Card.RANK_8, 0)],
+	])
+	ok(test, engine.submit_play(2, [engine.hands[2][0], engine.hands[2][1]]), "庄家领主牌对 ♠55")
+	var greedy: Dictionary = engine.submit_play(3, [engine.hands[3][0], engine.hands[3][2]])
+	test.check(not greedy.legal, "丁持两张主牌 → 不能只出一张主、垫 ♥8")
+	test.eq(greedy.reason, FollowRule.Reason.MUST_EXHAUST_TRUMP, "拒绝原因 = 持有主牌必须打尽")
+	test.eq(engine.trump_void_seats, [false, false, false, false], "被拒的出牌不公示")
+	ok(test, engine.submit_play(3, [engine.hands[3][0], engine.hands[3][1]]), "丁两张散主 ♠K♠Q 全出")
+	ok(test, engine.submit_play(0, [engine.hands[0][0], engine.hands[0][1]]), "甲持主牌对 ♠JJ 跟同型")
+	ok(test, engine.submit_play(1, [engine.hands[1][0], engine.hands[1][1]]), "乙仅 1 张主 → ♠A 打尽 + 垫 ♥7")
+	test.eq(engine.trump_void_seats, [false, true, false, false], "出满主牌 / 跟主牌对者不公示，垫副牌者公示")
+
+
+## 主牌拖拉机轮：主牌不足 4 张者全部打出再垫副牌 → 公示【无主】；恰有 4 张主牌（两对不相邻、无拖）
+## 全出者不公示；无主垫牌者公示
+func test_trump_void_marked_on_tractor_partial_fill(test) -> void:
+	var engine := GameEngine.new()
+	_setup_mini(test, engine, [
+		[C(Card.Suit.SPADE, Card.RANK_K, 0), C(Card.Suit.SPADE, Card.RANK_K, 1),
+			C(Card.Suit.SPADE, Card.RANK_10, 0), C(Card.Suit.SPADE, Card.RANK_10, 1)],
+		[C(Card.Suit.DIAMOND, Card.RANK_7, 0), C(Card.Suit.DIAMOND, Card.RANK_8, 0),
+			C(Card.Suit.DIAMOND, Card.RANK_10, 0), C(Card.Suit.DIAMOND, Card.RANK_J, 0)],
+		[C(Card.Suit.SPADE, Card.RANK_7, 0), C(Card.Suit.SPADE, Card.RANK_7, 1),
+			C(Card.Suit.SPADE, Card.RANK_8, 0), C(Card.Suit.SPADE, Card.RANK_8, 1)],
+		[C(Card.Suit.SPADE, Card.RANK_Q, 0), C(Card.Suit.SPADE, Card.RANK_Q, 1),
+			C(Card.Suit.SPADE, Card.RANK_J, 0), C(Card.Suit.HEART, Card.RANK_7, 0)],
+	])
+	ok(test, engine.submit_play(2, engine.hands[2].duplicate()), "庄家领主牌拖拉机 ♠77♠88")
+	ok(test, engine.submit_play(3, [engine.hands[3][0], engine.hands[3][1], engine.hands[3][2], engine.hands[3][3]]),
+		"丁 3 张主（♠QQ♠J）全出 + 垫 ♥7")
+	ok(test, engine.submit_play(0, engine.hands[0].duplicate()), "甲 4 张主（♠KK♠1010 无拖）全出")
+	ok(test, engine.submit_play(1, engine.hands[1].duplicate()), "乙无主垫 ♦ 四张")
+	test.eq(engine.trump_void_seats, [false, true, false, true], "拖拉机轮垫副牌者公示【无主】，出满 4 张主牌者不公示")
 
 
 ## 副牌轮垫牌不公示（公示仅由主牌轮触发，7.3）

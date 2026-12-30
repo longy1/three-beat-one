@@ -44,7 +44,7 @@ var faulted := false            ## 内部一致性破坏标记（正常对局永
 var auction := Auction.new()    ## 叫分拍卖子状态机（bids/turn 归其所有）
 var current_plays: Array = []   ## 本轮已出 [{ seat, cards, role }]，plays[0] 为领出
 var trick_history: Array = []   ## 全部已结算轮次 [{ plays, winner }]，按旧→新排列
-var trump_void_seats: Array = [false, false, false, false]  ## 【无主】公示（7.3）：主牌轮未出主牌者；本局内有效
+var trump_void_seats: Array = [false, false, false, false]  ## 【无主】公示（7.3）：主牌轮垫过副牌者（此后已无主牌）；本局内有效
 var leader_seat := -1
 var turn_seat := -1
 var captured_points := 0        ## 闲家捉分（各轮之和，不含抠底）
@@ -296,15 +296,17 @@ func _others_all_void_trump(exclude_seat: int) -> bool:
 	return true
 
 
-## 无主公示（7.3）：主牌轮跟牌未打出任何主牌 → 该座位已无主牌
-## （7.2 强制项的逆否：有主牌必须打尽）——公示本局内持续有效
+## 无主公示（7.3）：主牌轮跟牌垫出过任何副牌 → 该座位此后已无主牌
+## （7.2 强制项的逆否：有主牌必须打尽——主牌不少于领出张数时只能全出主牌，
+## 不足时须全部打出再以副牌补足，故本轮只要垫了副牌，其主牌即已随本轮打空）
+## ——公示本局内持续有效
 func _mark_trump_void_if_discarded(seat: int, cards: Array, lead: Combo) -> void:
 	if lead.suit != TrumpInfo.CLASS_TRUMP:
 		return
 	for c in cards:
-		if trump.is_trump(c):
+		if not trump.is_trump(c):
+			trump_void_seats[seat] = true
 			return
-	trump_void_seats[seat] = true
 
 
 func _current_lead_combo() -> Combo:

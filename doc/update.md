@@ -11,6 +11,27 @@
 
 ## 2026-12-30
 
+- **无主公示口径扩展：主牌轮垫过任何副牌即公示（用户需求「只要在主牌轮中垫过牌也要标记，比如出对子
+  或者拖拉机时，垫了副牌」）**（`core/game.gd`、`test/calibrate_endgame.gd`、`test/test_game.gd`、
+  `doc/三打哈规则.md`、`doc/决策记录.md`、`doc/coding.md`、`doc/三打哈-Godot工程计划.md`、`AGENTS.md`、
+  `README.md`；定夺见 [决3]）：
+  - **问题**：`_mark_trump_void_if_discarded` 只在跟牌「一张主牌都没出」时置位。而 7.2 主牌打尽是机器强制
+    （`FollowRule._check_main_lead`：主牌 ≥ 领出张数只能全出主牌；不足须全部打出再补副牌），所以「主牌对
+    轮出 1 张主 + 垫 1 张副」的人主牌已随本轮打空，却不盖章——公示与实际持牌脱节，庄家 AI 的「三家公示
+    无主 → 甩主牌」也随之漏判
+  - **改法**：判定反转为「跟牌含任何非主牌 → 置位」。语义仍是「此后 0 张主牌」的精确事实（有主牌 impossible
+    垫副牌），AI/联机/UI 全部消费方零改动：服务端 `_apply_play` 按公示数组前后差分广播 void 事件，
+    game_table 直读 `engine.trump_void_seats`。残局台架 `calibrate_endgame._validate` 里有一份手写的同口径
+    拷贝，一并同步（否则台架与引擎公示口径漂移）
+  - **不公示的边界**（只证明无主牌对、不证明无主）：领对子出两张不成对的主牌、领拖拉机出满 4 张主牌——
+    这类仍归 `AiPlay._later_mate_may_hold_trump_pair` 的历史推断
+  - **用例**（213→216）：`test_trump_void_marked_on_pair_partial_fill`（三家以副牌补足 → 公示且随后庄家
+    甩打合法）、`test_trump_void_not_marked_when_trumps_fill_lead`（含「持两张主想留一张垫副 → 被拒
+    MUST_EXHAUST_TRUMP 且不公示」的可靠性前提）、`test_trump_void_marked_on_tractor_partial_fill`。
+    验证纪律：临时还原 `core/game.gd` 复跑，三条新用例必红
+  - 规则文档 7.3 原「主牌打尽（出了主牌但恰好用完）亦不触发」表述废止，改为「出满领出张数的主牌而未垫
+    副牌者不触发」并注明 2026-12-30 修订
+
 - **叫主面板合并：花色与点数同屏点选 + 确认键（用户定夺「这样可以防止误选花色或点数」）**
   （`script/table/trump_rank_picker.gd`、`script/table/game_table.gd`、`script/table/mobile/layout.gd`、
   `script/ui_style.gd`、`script/table/card_widget.gd`、`test/test_ui.gd`、`test/test_ui_occlusion.gd`、
