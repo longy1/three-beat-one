@@ -427,6 +427,26 @@ func test_room_lifecycle_full_game(a) -> void:
 	await _free_clients()
 
 
+## 补位电脑座位名到牌桌：game_start 随包的成员名单须并入客户端 room_state（开局补位后
+## 服务器不再单发 ROOM_STATE，只靠大厅期名单会让补位电脑显示缺省名）；双方各自按本地座位序旋转
+func test_ai_fill_seat_names_reach_table(a) -> void:
+	_ensure_server()
+	var host := _make_client("测甲补位名", "C_names_a")
+	var guest := _make_client("测乙补位名", "C_names_b")
+	a.check(await _wait_hello(host), "房主 hello")
+	a.check(await _wait_hello(guest), "客人 hello")
+	var code := await _create_room(host)
+	a.check(code != "", "建房")
+	a.check(await _join_room(guest, code), "客人入座")
+	a.check(await _start_fill(host), "双人 + 补 AI 开局（真实 start{fill_ai} 路径）")
+	a.eq(host.table_seat_names(), ["测甲补位名（你）", "测乙补位名", "电脑·丙", "电脑·丁"],
+		"房主视角：补位电脑名到牌桌")
+	a.eq(guest.table_seat_names(), ["测乙补位名（你）", "电脑·丙", "电脑·丁", "测甲补位名"],
+		"客人视角：按本地座位序旋转")
+	await _cleanup_room()
+	await _free_clients()
+
+
 ## 超时托管：人类不操作 → AI 纯模块代打（auto 标记广播，服务端状态推进）
 func test_hosting_timeout(a) -> void:
 	_ensure_server()
@@ -769,11 +789,10 @@ func test_ui_online_table(a) -> void:
 	# 座位名（本地座位序 + 你/AI 标注）
 	a.eq(str(table.seat_names[0]), "测甲界面（你）", "0 号位 = 本人昵称")
 	a.eq(str(table.seat_names[1]), "测乙界面", "1 号位 = 对方昵称")
-	# 补位电脑显示缺省名（game_start.members 未并入客户端 room_state，AI 名「电脑·丙」
-	# 到不了牌桌——与 README「AI 补位名」口径不符，记 TODO 待定夺；此处锁现行行为）
-	a.eq(str(table.seat_names[2]), "丙", "2 号位 = 补位电脑（现行显示缺省名）")
-	# 加速牌桌侧计时与发牌动画（服务端 AI 节拍已由 time_scale 缩放）；动画未完就推进
-	# 对局会在发牌协程中途触发重灌（DealAnimator 无重入保护），先等发牌走完
+	# 补位电脑名随 game_start.members 并入客户端 room_state（开局补位后服务器不再单发 ROOM_STATE）
+	a.eq(str(table.seat_names[2]), "电脑·丙", "2 号位 = 电脑补位")
+	# 加速牌桌侧计时与发牌动画（服务端 AI 节拍已由 time_scale 缩放）；发牌动画走完再推进
+	# 对局（重播已由 DealAnimator 代际守卫保护，此处等待为让后续驱动落在稳定态）
 	table._trick_timer.wait_time = 0.01
 	table._trump_reveal.fly_duration = 0.01
 	table._deal_animator.speed = 80.0

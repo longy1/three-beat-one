@@ -61,6 +61,20 @@
     永不触发 → AI 卡死、拍卖被别家成庄），须用非零小值（UI 用例口径 0.014）；② 首轮按布局注释估的
     「手机中央空白 y 56~444」定尺寸，遮挡矩阵的空间冲突锁直接抓红——几何以探针实测为准
 
+- **联机补位电脑座位名到牌桌（叫主面板迭代中发现的既有缺陷；用户授权「你决定怎么改就行」）**
+  （`net/net_client.gd`、`test/test_online.gd`、`doc/coding.md`、`TODO.md`、`AGENTS.md`、`README.md`；
+  用例 211→212）：
+  - 现象：补位电脑在牌桌显示缺省名「乙/丙/丁」（README 口径「电脑·乙/丙/丁」），真实流程与测试钩子
+    路径皆如此。根因：`game_start` / `snapshot` 随包都带 `members`，但客户端只在 ROOM_STATE 时写
+    `room_state`，而 `start_game(fill_ai)` 后服务器不再单发 ROOM_STATE——只靠大厅期名单
+  - 修法在摄取层：`_ingest_members(msg)` 把名单并入 `room_state` 并发 `room_state_changed`（已在牌桌
+    内时座位名就地刷新，新牌桌 `_setup_online` 读到即正确）；名单保持真座位空间，`table_seat_names()`
+    照旧经 `unrot_seat` 旋转
+  - 用例：新增 `test_ai_fill_seat_names_reach_table`（真实 `start{fill_ai}` 路径，双人 + 补位，房主/客人
+    两视角的本地座位序）；`test_ui_online_table` 断言改回「电脑·丙」；coding.md §1.10 补成员名单摄取
+    口径；TODO 该项关闭
+  - 叫主面板的手机分支尺寸（≈1.2× + 空白带锚）维持现状（空间锁 + 截图已验证）
+
 ## 2026-12-23
 
 - **叫分收尾：换校准表（600 局/格 + 单调拟合）+ 放手签抽接受对手加叫证据（用户授权「按照你认为

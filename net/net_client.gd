@@ -244,6 +244,16 @@ func _member_at(seat: int):
 	return null
 
 
+## game_start / snapshot 随包携带最新成员名单（真座位空间）：并入 room_state，牌桌
+## 座位名与离线标注才有据可查。补位电脑在开局时才有名字，而 start_game(fill_ai) 之后
+## 服务器不再单发 ROOM_STATE——只靠大厅期名单会让补位电脑显示缺省名
+func _ingest_members(msg: Dictionary) -> void:
+	if not msg.has("members"):
+		return
+	room_state["members"] = msg.members
+	room_state_changed.emit(room_state)
+
+
 func _flush_backlog() -> void:
 	var backlog := _act_backlog
 	_act_backlog = []
@@ -405,12 +415,14 @@ func _handle(msg: Dictionary) -> void:
 					my_seat = int(m.seat)
 			room_state_changed.emit(room_state)
 		NetProto.GAME_START:
+			_ingest_members(msg)
 			var data := _rotate_game_data(msg)
 			if standalone:
 				_standalone_load(data)
 			else:
 				_route_game_data(data)
 		NetProto.SNAPSHOT:
+			_ingest_members(msg)
 			var data := _rotate_game_data(msg)
 			if standalone:
 				_standalone_load(data)

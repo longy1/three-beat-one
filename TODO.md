@@ -19,9 +19,8 @@
 - [x] 同昵称被其他设备接管后，旧设备重连失败的提示文案目前是「昵称已被占用」，可改为「该昵称已在其他设备登录」更直观
 - [ ] 复盘与观战（规则文档第 3 节待定项）
 - [ ] 操作时长可配置化（超时托管阈值现在服务端写死）
-- [ ] 补位电脑座位名到不了牌桌：`game_start` 消息带 `members`（含「电脑·乙/丙/丁」）但客户端只在
-      ROOM_STATE 广播时更新 `room_state`，而 `start_game(fill_ai)` 后并无该广播 → 牌桌显示缺省名
-      「乙/丙/丁」（README 口径「电脑·X」）；`test_ui_online_table` 暂锁现行行为
+- [x] 补位电脑座位名到牌桌：`game_start` / `snapshot` 随包的成员名单在 NetClient 摄取层并入
+      `room_state`（`_ingest_members`，`test_ai_fill_seat_names_reach_table` 锁定）
 
 ## server（联机服务端）
 
