@@ -53,7 +53,7 @@ func _on_hello(_nick: String) -> void:
 
 func _on_room(state: Dictionary) -> void:
 	print("PROBE_OK ", str(state.get("code", "?")), " nick=", _nc.my_name,
-			" members=", str(state.get("members", [])).length())
+			" members=", (state.get("members", []) as Array).size())
 	if _stay and not _created:
 		_created = true
 		print("PROBE_STAY_BEGIN（连接保持观察 300s 切断行为）")
