@@ -58,6 +58,8 @@ def person(line):
 def main():
     if len(sys.argv) > 1:
         sys.exit(__doc__)
+    # Windows 控制台默认 GBK：进度行里的 ✓ 等字符会抛 UnicodeEncodeError，且崩溃点在改引用之前
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     tip = git("rev-parse", "HEAD").decode().strip()
     chain = [c.decode() for c in git("rev-list", "--reverse", "origin/main..HEAD").split()]
     if not chain:
